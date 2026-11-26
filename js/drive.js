@@ -4,13 +4,10 @@
 const GOOGLE_CLIENT_ID="592336920931-5s1klnrs64841o02016jk7mknm248rdf.apps.googleusercontent.com";
 // Voller Drive-Zugriff: nötig, um Scans aus „Dokumente/0 Eingang“ und selbst angelegte Kategorie-Ordner zu sehen
 const DRIVE_SCOPE="https://www.googleapis.com/auth/drive",CAL_SCOPE="https://www.googleapis.com/auth/calendar.events";
-// Nur für den einmaligen Import vorhandener Dateien: voller Drive-Lesezugriff und Gmail lesen
-const DRIVE_FULL="https://www.googleapis.com/auth/drive",GMAIL_RO="https://www.googleapis.com/auth/gmail.readonly";
-const GMAIL="https://gmail.googleapis.com/gmail/v1/users/me";
 const API="https://www.googleapis.com/drive/v3/files",UPLOAD="https://www.googleapis.com/upload/drive/v3/files",CAL="https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const DATA_NAME="dokumente-daten.json",FOLDER_NAME="Dokumente",INBOX_NAME="0 Eingang",NOCAT=new Set([INBOX_NAME,"Eingang","_App-Daten"]);
 const G={token:null,exp:0,busy:false,dirty:false,last:null,err:null,timer:null,calErr:false};
-const LOCAL_KEYS=["md5Filled","lastIndexUp","lastTextHash","changesToken","lastFull","metaBackup","driveDataMd5","lastUpHash","driveInboxId","driveLinked","lastBackup","driveFolderId","driveDataId","driveAppId","driveFolderMap","driveSnapId","lastSnapshot","calOn","importMode","lastImport"];
+const LOCAL_KEYS=["md5Filled","lastIndexUp","lastTextHash","changesToken","lastFull","metaBackup","driveDataMd5","lastUpHash","driveInboxId","driveLinked","lastBackup","driveFolderId","driveDataId","driveAppId","driveFolderMap","driveSnapId","lastSnapshot","calOn"];
 try{const t=JSON.parse(localStorage.getItem("gtok")||"null");if(t&&t.exp>Date.now()){G.token=t.token;G.exp=t.exp}}catch{}
 const tokenValid=()=>!!G.token&&Date.now()<G.exp-60000;
 const REDIRECT_URI=new URL("./",location.href).href;
@@ -19,7 +16,7 @@ function connectDrive(silent){
   const state=uid();
   glog((silent?"Stille ":"")+"Anmeldung gestartet");
   try{localStorage.setItem("gstate",JSON.stringify({state,silent:!!silent}))}catch{}
-  const p=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:"token",scope:[S.settings.importMode?DRIVE_FULL+" "+GMAIL_RO:DRIVE_SCOPE,S.settings.calOn?CAL_SCOPE:""].filter(Boolean).join(" "),include_granted_scopes:"true",state});
+  const p=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:"token",scope:[DRIVE_SCOPE,S.settings.calOn?CAL_SCOPE:""].filter(Boolean).join(" "),include_granted_scopes:"true",state});
   if(silent)p.set("prompt","none");
   location.href="https://accounts.google.com/o/oauth2/v2/auth?"+p.toString();
 }
@@ -36,7 +33,6 @@ function readAuthRedirect(){
 const AUTH=readAuthRedirect();
 if(AUTH?.token){G.token=AUTH.token;G.exp=Date.now()+AUTH.expires*1000;try{localStorage.setItem("gtok",JSON.stringify({token:G.token,exp:G.exp}));localStorage.setItem("gscope",AUTH.scope||"")}catch{}}
 const hasDriveFull=()=>{try{return /auth\/drive(\s|$)/.test(localStorage.getItem("gscope")||"")}catch{return false}};
-const fullScope=()=>{try{return /auth\/drive(\s|$)/.test(localStorage.getItem("gscope")||"")&&/gmail\.readonly/.test(localStorage.getItem("gscope")||"")}catch{return false}};
 async function gfetch(url,opts={}){
   // Bis zu 3 Versuche: „Failed to fetch“ (kurz kein Netz, Drosselung ohne CORS-Kopf), 429, 5xx und 403 wegen Rate-Limit
   let r;for(let k=0;;k++){
