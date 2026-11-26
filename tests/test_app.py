@@ -353,6 +353,8 @@ def test_bedienung(p):
                        {"id": "S2", "name": "Scan 2.pdf", "parents": ["INB"], "mimeType": "application/pdf"}]
     dr = FakeDrive(files); b, pg, errs = run(p, dr, docs)
     pg.wait_for_timeout(1000)
+    check(pg.evaluate("S.status") == "alle", "Liste zeigt beim Öffnen alle Briefe")
+    check(pg.evaluate("$('#fBadge').hidden"), "kein Filter gesetzt beim Öffnen")
     check(pg.is_visible("#inBar") and "2 neue Scans" in pg.inner_text("#inBar"), "Eingang-Leiste zeigt 2 Scans")
     pg.click("#inBar"); pg.wait_for_timeout(600)
     check(pg.locator(".sheet-head h2", has_text="Eingang").count() == 1, "Eingang-Leiste öffnet den Eingang")

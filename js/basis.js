@@ -36,7 +36,7 @@ const DEFAULT_CATEGORIES=[
 const DEFAULT_SETTINGS={categories:DEFAULT_CATEGORIES,soonDays:14,calOn:false,remindDays:3,lastBackup:null};
 const STATUS={neu:"Neu",todo:"Zu erledigen",erledigt:"Erledigt"};
 const STATUS_CLS={neu:"s-neu",todo:"s-todo",erledigt:"s-ok"};
-const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"offen",cat:"alle",group:"keine",open:{},q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
+const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"keine",open:{},q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -161,11 +161,11 @@ function render(){
   const sts=STS;
   const stF=(sts.find(s=>s[0]===S.status)||sts[0])[2];
   const stL=(sts.find(s=>s[0]===S.status)||sts[0])[1],grL=(GROUPS.find(g=>g[0]===S.group)||GROUPS[0])[1];
-  const nAct=(S.status!=="offen")+(S.cat!=="alle")+(S.group!=="keine");
+  const nAct=(S.status!=="alle")+(S.cat!=="alle")+(S.group!=="keine");
   $("#fBadge").hidden=!nAct;$("#fBadge").textContent=nAct;$("#btnFilter").setAttribute("aria-pressed",String(!!nAct));
-  // Zeile mit aktiven Filtern: Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
+  // Zeile mit aktiven Filtern (Start: alle Briefe): Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
   $("#actChips").hidden=!!S.q||!!S.sel;
-  $("#actChips").innerHTML=(S.status==="offen"?`<button type="button" class="chip on plain" data-f="open" aria-label="Filter öffnen">${stL}<span class="c">${cnt(stF)}</span></button>`
+  $("#actChips").innerHTML=(S.status==="alle"?`<button type="button" class="chip on plain" data-f="open" aria-label="Filter öffnen">${stL}<span class="c">${cnt(stF)}</span></button>`
       :`<button type="button" class="chip on" data-f="status" aria-label="Status ${stL} entfernen">${stL}<span class="c">${cnt(stF)}</span><span class="x" aria-hidden="true">×</span></button>`)
     +(S.cat!=="alle"?`<button type="button" class="chip on" data-f="cat" aria-label="Kategorie ${esc(S.cat)} entfernen">${esc(S.cat)}<span class="x" aria-hidden="true">×</span></button>`:"")
     +(S.group!=="keine"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung entfernen">Nach ${grL}<span class="x" aria-hidden="true">×</span></button>`:"");
@@ -195,14 +195,14 @@ function render(){
   list.querySelectorAll("img[data-thumb]").forEach(async img=>{const d=S.docs.find(x=>x.thumbId===img.dataset.thumb);const u=d&&await thumbUrl(d);if(u)img.src=u;else img.replaceWith(Object.assign(document.createElement("span"),{className:"th ph",innerHTML:ICON_DOC}))});
 }
 /* ================= Filter (Panel von unten) ================= */
-const STS=[["offen","Offen",d=>isOpen(d)],["neu","Neu",d=>d.status==="neu"],["todo","Zu erledigen",d=>d.status==="todo"],["erledigt","Erledigt",d=>d.status==="erledigt"],["alle","Alle",()=>true]];
+const STS=[["alle","Alle",()=>true],["offen","Offen",d=>isOpen(d)],["neu","Neu",d=>d.status==="neu"],["todo","Zu erledigen",d=>d.status==="todo"],["erledigt","Erledigt",d=>d.status==="erledigt"]];
 function filterBody(all,cnt,stF){
   const cats=["alle",...catNames()];
   return `<div class="sec fsec"><h3>Status</h3><div class="chips fwrap">${STS.map(([k,l,f])=>`<button type="button" class="chip" data-status="${k}" aria-pressed="${S.status===k}">${l}<span class="c">${cnt(f)}</span></button>`).join("")}</div></div>
    <div class="sec fsec"><h3>Kategorie</h3><div class="chips fwrap">${cats.map(c=>`<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${S.cat===c}">${c==="alle"?"Alle":esc(c)}<span class="c">${cnt(d=>(c==="alle"||d.category===c)&&stF(d))}</span></button>`).join("")}</div></div>
    <div class="sec fsec"><h3>Gruppieren</h3><div class="chips fwrap">${GROUPS.map(([k,l])=>`<button type="button" class="chip" data-group="${k}" aria-pressed="${S.group===k}">${l}</button>`).join("")}</div></div>`;
 }
-function resetFilter(){S.status="offen";S.cat="alle";S.group="keine";saveGrp()}
+function resetFilter(){S.status="alle";S.cat="alle";S.group="keine";saveGrp()}
 function openFilter(){
   sheet("Filter",`<div id="fpBody"></div>`,`<button type="button" class="btn link" data-fp="reset">Zurücksetzen</button><button type="button" class="btn primary" data-fp="done">Fertig</button>`);
   const host=$("#scrim");
@@ -219,7 +219,7 @@ function openFilter(){
 $("#btnFilter").addEventListener("click",()=>openFilter());
 $("#actChips").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;const f=b.dataset.f;
   if(f==="open")return openFilter();
-  if(f==="cat")S.cat="alle";else if(f==="group"){S.group="keine";saveGrp()}else if(f==="status")S.status="offen";
+  if(f==="cat")S.cat="alle";else if(f==="group"){S.group="keine";saveGrp()}else if(f==="status")S.status="alle";
   render()});
 /* Mehrfachauswahl: langes Drücken startet die Auswahl, danach Antippen zum Hinzufügen/Entfernen */
 const LP={t:null,x:0,y:0,fired:false};
