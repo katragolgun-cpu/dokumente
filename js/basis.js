@@ -283,22 +283,17 @@ $("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preve
 $("#dueBox").addEventListener("click",e=>{if(e.target.closest("[data-due]")){S.dueAll=!S.dueAll;return render()}const b=e.target.closest("[data-id]");if(b)openView(b.dataset.id)});
 $("#btnAdd").addEventListener("click",()=>{closeAddMenu();openInbox()});
 $("#stGroup").addEventListener("click",e=>{const b=e.target.closest("[data-qs]");if(!b)return;S.status=b.dataset.qs;render()});
-/* Split-Button: Menü mit „PDF vom Handy wählen“ und „Neue Kategorie“ */
+/* Split-Button: Menü mit „In Drive scannen“ und „PDF vom Handy wählen“ */
 function closeAddMenu(){const m=$("#addMenu");if(m&&!m.hidden){m.hidden=true;$("#btnAddMenu").setAttribute("aria-expanded","false")}}
 $("#btnAddMenu").addEventListener("click",e=>{e.stopPropagation();const m=$("#addMenu"),open=m.hidden;m.hidden=!open;$("#btnAddMenu").setAttribute("aria-expanded",String(open))});
 document.addEventListener("click",e=>{if(!e.target.closest("#addMenu,#btnAddMenu"))closeAddMenu()});
 $("#addMenu").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;closeAddMenu();
   if(b.dataset.add==="pdf"){const p=$("#pick");p.value="";p.onchange=()=>{const f=p.files[0];if(f)takeIncoming(f)};p.click();return}
-  if(b.dataset.add==="cat")return newCategorySheet()});
-function newCategorySheet(){
-  S.edit={mode:"newcat",urls:[]};
-  sheet("Neue Kategorie",`<div class="sec"><label class="f">Name<input id="ncName2" placeholder="z. B. Kindergeld" autocomplete="off" enterkeyhint="done"></label>
-    <div class="status">Wird als Ordner in „Dokumente“ in Google Drive angelegt.</div><div id="edStatus" class="status"></div>
-    <div class="btnrow"><button type="button" class="btn primary" data-act="mk">Anlegen</button></div></div>`,BTN_X);
-  const go=async()=>{const v=$("#ncName2").value;if(v.trim()&&catNames().some(c=>fold(c)===fold(v.replace(/\s+/g," ").trim())))return setStatus("Diese Kategorie gibt es schon.",true);try{setStatus("Wird angelegt …");const n=await createCategory(v);closeSheet();render();toast(`Kategorie „${n}“ angelegt`)}catch(err){setStatus(err.message||"Anlegen nicht möglich.",true)}};
-  $("#scrim").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;if(b.dataset.act==="close")return closeSheet();if(b.dataset.act==="mk")go()});
-  $("#ncName2").addEventListener("keydown",e=>{if(e.key==="Enter")go()});setTimeout(()=>$("#ncName2")?.focus(),50);
-}
+  if(b.dataset.add==="scan")return openInboxFolder()});
+// Ordner „0 Eingang“ in Drive öffnen; dort „+ → Scannen“, der Scan landet direkt im Eingang
+function openInboxFolder(){const id=S.settings.driveInboxId;
+  if(!S.settings.driveLinked||!id)return toast("Erst in den Einstellungen mit Google Drive verbinden");
+  window.open(`https://drive.google.com/drive/folders/${encodeURIComponent(id)}`,"_blank","noopener");toast("In Drive: „+“ und „Scannen“ tippen")}
 $("#inBar").addEventListener("click",()=>openInbox());
 $("#btnSettings").addEventListener("click",()=>openSettings());
 (()=>{const q=$("#q"),c=$("#qClear");let t;

@@ -30,7 +30,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 - Bei jeder Änderung an App-Dateien `VERSION` in `sw.js` um eins erhöhen (z. B. `v12` -> `v13`). Sonst bekommt das Handy das Update nicht.
 - Stil im bestehenden Code beibehalten: kompaktes Vanilla-JS, Hilfsfunktionen `$`, `esc`, `fold`, `dfmt`, Zustand in `S`, Anzeige über `render()`.
 - Benutzer-Texte auf Deutsch, kurz und klar.
-- Bausteine: Schnellfilter `#stGroup` (Alle/Offen/Erledigt, `QUICK`), Split-Button `#fabWrap` (Eingang + Menü `#addMenu`: PDF vom Handy, Neue Kategorie), schwebende Werkzeugleiste `#viewBar` in der Ansicht, gewellte Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
+- Bausteine: Schnellfilter `#stGroup` (Alle/Offen/Erledigt, `QUICK`), Split-Button `#fabWrap` (Eingang + Menü `#addMenu`: In Drive scannen = Ordner „0 Eingang“ in Drive öffnen, PDF vom Handy), schwebende Werkzeugleiste `#viewBar` in der Ansicht (Öffnen, Erledigt/Wieder offen, Teilen, Bearbeiten; Text kopieren steht unter „Erkannter Text“), gewellte Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
 - Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt offene Briefe auf erledigt (Snackbar mit „Rückgängig“, `toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
   ```
