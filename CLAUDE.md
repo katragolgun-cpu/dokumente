@@ -14,7 +14,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 
 ## Dateien
 - `index.html` – Gerüst (HTML), lädt `css/app.css` und die Skripte unten in fester Reihenfolge.
-- `css/app.css` – Aussehen nach Material You (Material 3), nur hell, kein Dunkelmodus. Farben als Material-3-Rollen in `:root` (`--primary`, `--surface-…`, `--tertiary-container` usw.); ältere Namen (`--accent`, `--ink` …) zeigen darauf. Keine Großbuchstaben-Überschriften, keine Monospace-Schrift für Zahlen. Eingangsordner heißt `0 Eingang` (steht in Drive oben).
+- `css/app.css` – Aussehen nach Material 3 Expressive, nur hell, kein Dunkelmodus, Grundton Blau. Farben als Material-3-Rollen in `:root` (`--primary`, `--surface-…`, `--tertiary-container` usw.); ältere Namen (`--accent`, `--ink` …) zeigen darauf. Bewegung über Federn als CSS `linear()`: `--spring` (räumlich, leichtes Überschwingen), `--spring-fast` (kleine Teile), `--effects` (Farbe, ohne Überschwingen). Formwechsel über `border-radius`-Übergänge (Knöpfe beim Drücken, Button Groups, Vorschaubild bei Auswahl). Vorschaubild-Form je Kategorie: `catShape()` -> Klassen `sh-0` … `sh-5`. Keine Großbuchstaben-Überschriften, keine Monospace-Schrift für Zahlen. Eingangsordner heißt `0 Eingang` (steht in Drive oben).
 - `js/*.js` – die App als klassische Skripte (keine Module, gemeinsame globale Namen), Reihenfolge: `basis.js` (Speicher, Zustand, Suche, Liste, Gruppierung, Filter), `bausteine.js` (Sheets, Großansicht), `erfassen.js` (Formular, Ansicht, Löschen, Mehrfachauswahl, Teilen), `einstellungen.js`, `scanner.js` (Texterkennung, PDF), `drive.js` (Google Drive, Kategorien, Eingang, Kalender, Abgleich), `import.js` (Teilen-Menü, Fortschrittszeile, Umsortieren), `start.js`. Beim Laden nur Funktionen aus früheren Dateien direkt aufrufen.
 - `tests/test_app.py` – Browser-Tests mit nachgebildeter Drive-API (nur ausgedachte Daten).
 - `parser.js` – `Letter.parseLetter(text, ctx)`: Absender, Betreff, Datum, Aktenzeichen, Betrag, Frist, Kategorie, Schlagwörter, Kurzinfo. Nur Regeln. Stellt auch `Letter.fold` bereit.
@@ -30,6 +30,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 - Bei jeder Änderung an App-Dateien `VERSION` in `sw.js` um eins erhöhen (z. B. `v12` -> `v13`). Sonst bekommt das Handy das Update nicht.
 - Stil im bestehenden Code beibehalten: kompaktes Vanilla-JS, Hilfsfunktionen `$`, `esc`, `fold`, `dfmt`, Zustand in `S`, Anzeige über `render()`.
 - Benutzer-Texte auf Deutsch, kurz und klar.
+- Bausteine: Schnellfilter `#stGroup` (Alle/Offen/Erledigt, `QUICK`), Split-Button `#fabWrap` (Eingang + Menü `#addMenu`: PDF vom Handy, Neue Kategorie), schwebende Werkzeugleiste `#viewBar` in der Ansicht, gewellte Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
 - Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt offene Briefe auf erledigt (Snackbar mit „Rückgängig“, `toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
   ```

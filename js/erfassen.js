@@ -164,13 +164,15 @@ async function openView(id){
       ${(d.tags||[]).length?`<div class="btnrow" style="gap:6px">${d.tags.map(t=>`<button type="button" class="tag" style="border:0" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`:""}</div>
     <div class="sec"><h3>Status</h3><div class="seg">${Object.entries(STATUS).map(([k,l])=>`<button type="button" class="${k}" data-act="st" data-s="${k}" aria-pressed="${d.status===k}">${l}</button>`).join("")}</div></div>
     ${d.summary?`<div class="sec"><h3>Kurzinfo</h3><div class="summary">${esc(d.summary)}</div></div>`:""}
-    <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
+    <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Betrag"||k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
     ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a class="btn link" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
     ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument groß anzeigen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>Vergrößern</span></button></div>`:""}
-    <div class="sec"><div class="btnrow"><button type="button" class="btn primary" data-act="open">Dokument öffnen</button><button type="button" class="btn" data-act="share">Teilen</button>${d.text?`<button type="button" class="btn" data-act="copytext">Text kopieren</button>`:""}<button type="button" class="btn" data-act="edit">Bearbeiten</button></div></div>
     ${d.text?`<div class="sec"><details><summary class="status">Erkannter Text</summary><div class="status" style="white-space:pre-wrap;margin-top:8px;font-size:12.5px;user-select:text;-webkit-user-select:text">${esc(d.text)}</div></details></div>`:""}
     <div class="sec"><div class="btnrow"><button type="button" class="btn danger" data-act="del">Löschen</button></div></div>
+    <nav class="ftb" id="viewBar" aria-label="Aktionen"><button type="button" class="main" data-act="open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Öffnen</span></button>${d.text?`<button type="button" data-act="copytext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg><span>Text</span></button>`:""}<button type="button" data-act="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Teilen</span></button><button type="button" data-act="edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Bearbeiten</span></button></nav>
   `,BTN_X);
+  // Werkzeugleiste weicht beim Herunterscrollen aus und kommt beim Hochscrollen zurück
+  {const sh=$("#scrim .sheet"),bar=$("#viewBar");let y=sh.scrollTop;sh.addEventListener("scroll",()=>{const ny=sh.scrollTop;if(Math.abs(ny-y)<6)return;bar.classList.toggle("away",ny>y&&ny+sh.clientHeight<sh.scrollHeight-8);y=ny},{passive:true})}
   $("#scrim").addEventListener("click",async e=>{
     const b=e.target.closest("[data-act]");if(!b)return;
     switch(b.dataset.act){
@@ -218,7 +220,7 @@ function endSel(fromPop){
 function toggleSel(id){if(!S.sel)return;if(S.sel.has(id))S.sel.delete(id);else S.sel.add(id);render()}
 function selDocs(){return S.sel?live().filter(d=>S.sel.has(d.id)):[]}
 function updateSelBar(){
-  const bar=$("#selBar"),on=!!S.sel;bar.hidden=!on;$("#btnAdd").hidden=on;if(!on)return;
+  const bar=$("#selBar"),on=!!S.sel;bar.hidden=!on;$("#fabWrap").hidden=on||!$("#inBar").hidden;if(on)closeAddMenu();if(!on)return;
   const n=S.sel.size;$("#selCount").textContent=`${n} ausgewählt`;
   const allOn=S.shown.length>0&&S.shown.every(id=>S.sel.has(id));
   $("#selAll").textContent=allOn?"Keine":"Alle";

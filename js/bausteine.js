@@ -7,7 +7,13 @@ function sheet(title,body,headBtns){
    <div class="sheet-head"><h2>${esc(title)}</h2><div class="btnrow">${headBtns}</div></div>${body}</div></div>`;
   $("#scrim").addEventListener("click",e=>{if(e.target.id==="scrim"&&S.edit?.mode!=="new")closeSheet()});
 }
-function setStatus(msg,err){const s=$("#edStatus");if(s){s.textContent=msg||"";s.className="status"+(err?" err":"")}}
+// Statuszeile; bei laufender Arbeit („…“ oder „%“) mit gewellter Fortschrittsanzeige
+function wavySvg(pct){const w=300,a=3,wl=20;let d=`M0 7`;const end=pct==null?w+40:Math.max(0,Math.min(1,pct))*w;
+  for(let x=0;x<=end;x+=2)d+=` L${x} ${(7+a*Math.sin(x/wl*2*Math.PI)).toFixed(2)}`;
+  return `<svg class="wavy" viewBox="0 0 ${w} 14" preserveAspectRatio="none" aria-hidden="true">${pct==null?"":`<path class="track" d="M${end+8} 7H${w}" stroke-width="4" stroke-linecap="round"/>`}<path class="${pct==null?"wave":""}" d="${d}" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>`}
+function setStatus(msg,err){const s=$("#edStatus");if(!s)return;s.className="status"+(err?" err":"");
+  const busy=!err&&/…|%/.test(msg||""),m=/(\d+)\s*%/.exec(msg||"");
+  s.innerHTML=(busy?wavySvg(m?+m[1]/100:null):"")+esc(msg||"")}
 function field(label,id,val,type="text",cls="",extra=""){
   return `<label class="f ${cls}">${label}<input id="${id}" type="${type}" value="${esc(val??"")}" ${extra}></label>`;
 }

@@ -1,30 +1,31 @@
-/* Dokumente – Material You (Material 3), nur hell.
-   Farben aus einem Petrol-Grün als Grundton. Formen: Karten 20px, Blätter 28px, Knöpfe als Pillen.
-   Das Auffälligste ist „Bald fällig“ (warmer Tertiär-Ton); alles andere bleibt ruhig. */
+/* Dokumente – Material 3 Expressive, nur hell.
+   Grundton Blau, warmer Pfirsich-Ton für Fristen. Formen wechseln je Kategorie und beim Antippen.
+   Bewegung mit Federn (CSS linear()): --spring räumlich mit leichtem Überschwingen, --spring-fast für kleine Teile, --effects ohne Überschwingen für Farbe/Deckkraft. */
 :root{
-  /* Material-3-Rollen */
-  --primary:#1f6b5e; --on-primary:#ffffff;
-  --primary-container:#b6ecdd; --on-primary-container:#00201a;
-  --secondary-container:#cfe6de; --on-secondary-container:#0a1f1a;
-  --tertiary:#7a5900; --tertiary-container:#ffe0a8; --on-tertiary-container:#261900;
+  --primary:#2a56c6; --on-primary:#ffffff;
+  --primary-container:#dbe1ff; --on-primary-container:#00174b;
+  --secondary-container:#dde2f9; --on-secondary-container:#141b2c;
+  --tertiary:#994700; --tertiary-container:#ffdbc7; --on-tertiary-container:#311300;
   --error:#ba1a1a; --error-container:#ffdad6; --on-error-container:#410002;
-  --surface:#f5faf7; --surface-lowest:#ffffff; --surface-low:#eff5f1; --surface-mid:#e9efeb; --surface-high:#e3eae5; --surface-highest:#dde4df;
-  --on-surface:#171d1b; --on-surface-variant:#404945; --outline:#707975; --outline-variant:#c0c9c4;
-  --inverse-surface:#2b3230; --inverse-on-surface:#ecf2ee; --inverse-primary:#8bd5c3;
-  --blue:#3a5ba8; --blue-container:#dbe2ff;
-  --green:#2a6b3c; --green-container:#c9eccd;
-  /* Alte Namen, damit bestehende Regeln weiter passen */
+  --surface:#f9f9ff; --surface-lowest:#ffffff; --surface-low:#f2f3fa; --surface-mid:#ecedf5; --surface-high:#e6e7ef; --surface-highest:#e0e2ea;
+  --on-surface:#191b22; --on-surface-variant:#444651; --outline:#747681; --outline-variant:#c4c6d2;
+  --inverse-surface:#2e3037; --inverse-on-surface:#f0f0f9; --inverse-primary:#b4c5ff;
+  --blue:var(--primary); --blue-container:var(--primary-container);
+  --green:#1d6c3a; --green-container:#c3efcc;
   --bg:var(--surface); --surface-card:var(--surface-lowest); --sunken:var(--surface-high); --line:var(--outline-variant);
   --ink:var(--on-surface); --muted:var(--on-surface-variant);
   --accent:var(--primary); --accent-ink:var(--on-primary);
   --ok:var(--green); --ok-soft:var(--green-container);
   --warn:var(--tertiary); --warn-soft:var(--tertiary-container);
   --bad:var(--error); --bad-soft:var(--error-container);
-  --wait:var(--blue); --wait-soft:var(--blue-container);
-  --f-ui:Roboto,"Google Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --r:20px; --r-sheet:28px;
+  --wait:var(--primary); --wait-soft:var(--primary-container);
+  --f-ui:"Google Sans Flex","Google Sans",Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:24px; --r-sheet:32px;
   --e1:0 1px 2px rgba(0,0,0,.12),0 1px 3px 1px rgba(0,0,0,.06);
   --e3:0 4px 8px 3px rgba(0,0,0,.10),0 1px 3px rgba(0,0,0,.16);
+  --spring:linear(0, 0.039, 0.134, 0.255, 0.383, 0.507, 0.619, 0.716, 0.796, 0.86, 0.91, 0.947, 0.973, 0.992, 1.003, 1.01, 1.014, 1.015, 1.015, 1.013, 1.012, 1.01, 1.008, 1.006, 1.005, 1.003, 1.002, 1.001, 1.001, 1, 1, 1, 1);
+  --spring-fast:linear(0, 0.053, 0.182, 0.347, 0.52, 0.682, 0.819, 0.928, 1.006, 1.057, 1.085, 1.094, 1.092, 1.081, 1.065, 1.049, 1.033, 1.02, 1.009, 1.001, 0.995, 0.992, 0.991, 0.991, 0.992, 0.993, 0.995, 0.997, 0.998, 0.999, 1, 1, 1);
+  --effects:linear(0, 0.067, 0.206, 0.359, 0.501, 0.62, 0.717, 0.792, 0.849, 0.891, 0.922, 0.945, 0.961, 0.973, 0.981, 0.987, 0.991, 0.994, 0.996, 0.997, 1);
   --ease:cubic-bezier(.2,0,0,1);
   color-scheme:light;
 }
@@ -39,10 +40,11 @@ body{background:var(--surface);color:var(--on-surface);font-family:var(--f-ui);f
 
 /* Kopf: großer Titel wie eine Android-App */
 header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0 4px}
-header.top h1{font-size:32px;line-height:40px;margin:0;font-weight:400;letter-spacing:0}
+header.top h1{font-size:36px;line-height:44px;margin:0;font-weight:650;letter-spacing:-.015em}
 header.top p{margin:0;color:var(--on-surface-variant);font-size:14px}
 .iconbtn{position:relative;border:0;background:transparent;color:var(--on-surface-variant);border-radius:50%;width:48px;height:48px;padding:0;font:inherit;display:grid;place-items:center;flex:none}
-.iconbtn:active{background:var(--surface-high)}
+.iconbtn{transition:border-radius .45s var(--spring-fast),background .2s var(--effects)}
+.iconbtn:active{background:var(--surface-high);border-radius:14px}
 .iconbtn svg{width:24px;height:24px}
 .dot{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--error)}
 
@@ -56,30 +58,45 @@ header.top p{margin:0;color:var(--on-surface-variant);font-size:14px}
 .search .ic{position:absolute;left:18px;top:50%;transform:translateY(-50%);color:var(--on-surface-variant);width:22px;height:22px}
 .search button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--on-surface-variant);font-size:24px;line-height:1;width:44px;height:44px;border-radius:50%}
 .srow .iconbtn{width:56px;height:56px;border-radius:28px;background:var(--surface-high)}
-.srow .iconbtn[aria-pressed="true"]{background:var(--secondary-container);color:var(--on-secondary-container)}
+.srow .iconbtn:active{border-radius:16px}
+.srow .iconbtn[aria-pressed="true"]{background:var(--secondary-container);color:var(--on-secondary-container);border-radius:18px}
 .fbadge{position:absolute;top:6px;right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--error);color:#fff;font:600 11px/18px var(--f-ui);text-align:center}
 
 /* Eingang-Leiste (wenn Scans warten) */
-.inbar{display:flex;align-items:center;gap:14px;width:100%;border:0;background:var(--primary-container);color:var(--on-primary-container);border-radius:var(--r);padding:14px 16px;font:inherit;text-align:left}
+.inbar{transition:transform .5s var(--spring-fast);display:flex;align-items:center;gap:14px;width:100%;border:0;background:var(--primary-container);color:var(--on-primary-container);border-radius:var(--r);padding:14px 16px;font:inherit;text-align:left}
 .inbar svg{flex:none;width:24px;height:24px}
 .inbar .t{flex:1;min-width:0;display:flex;flex-direction:column}
 .inbar b{font-size:16px;font-weight:500}
 .inbar small{font-size:13px;opacity:.8}
-.inbar .go{flex:none;background:var(--primary);color:var(--on-primary);border-radius:20px;padding:10px 16px;font-size:14px;font-weight:500}
+.inbar b{font-weight:600}
+.inbar .go{flex:none;background:var(--primary);color:var(--on-primary);border-radius:20px;padding:10px 16px;font-size:14px;font-weight:600;transition:border-radius .45s var(--spring-fast)}
+.inbar:active{transform:scale(.98)}
+.inbar:active .go{border-radius:10px}
 
 /* Bald fällig: das eine auffällige Element, kompakt (höchstens 3 Zeilen, Rest aufklappbar) */
-.due-box{background:var(--tertiary-container);color:var(--on-tertiary-container);border-radius:var(--r);padding:12px 8px 8px;display:flex;flex-direction:column;gap:4px}
-.due-box h2{margin:0 8px 4px;font-size:16px;line-height:24px;font-weight:500;display:flex;align-items:center;gap:8px}
+.due-box{background:var(--tertiary-container);color:var(--on-tertiary-container);border-radius:28px;padding:12px 8px 8px;display:flex;flex-direction:column;gap:4px}
+.due-box h2{margin:0 8px 4px;font-size:17px;line-height:24px;font-weight:650;display:flex;align-items:center;gap:8px}
 .due-box h2 .n{font-size:12px;font-weight:500;min-width:20px;height:20px;line-height:20px;padding:0 6px;border-radius:10px;background:var(--tertiary);color:#fff;text-align:center}
-.due-item{display:flex;justify-content:space-between;gap:12px;align-items:center;border:0;background:rgba(255,255,255,.55);color:inherit;font:inherit;text-align:left;border-radius:12px;padding:8px 12px;width:100%;min-height:48px}
+.due-item{display:flex;justify-content:space-between;gap:12px;align-items:center;border:0;background:rgba(255,255,255,.55);color:inherit;font:inherit;text-align:left;border-radius:16px;padding:8px 12px;width:100%;min-height:48px;transition:border-radius .45s var(--spring-fast)}
+.due-item:first-of-type{border-top-left-radius:20px;border-top-right-radius:20px}
 .due-item:active{background:rgba(255,255,255,.8)}
 .due-item .t{min-width:0;flex:1;display:flex;flex-direction:column;font-weight:500;font-size:14.5px;line-height:1.3}
 .due-item .t,.due-item .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .due-item .s{font-size:12.5px;font-weight:400;opacity:.78}
-.due-item .d{flex:none;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap;font-weight:500}
+.due-item .d{flex:none;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;font-weight:700}
 .due-item.over{background:var(--error-container);color:var(--on-error-container)}
 .due-item.over .d{color:var(--error)}
 .due-more{align-self:flex-start;border:0;background:none;color:var(--on-tertiary-container);font:inherit;font-size:13.5px;font-weight:500;padding:6px 8px;border-radius:16px}
+
+/* Schnellfilter als verbundene Button Group: äußere Ecken rund, innere klein; Auswahl wird zur Pille und etwas breiter */
+.bgroup{display:flex;gap:3px}
+.bgroup button{flex:1 1 0;min-width:0;height:44px;border:0;background:var(--surface-high);color:var(--on-surface);font:inherit;font-size:14px;font-weight:600;border-radius:8px;padding:0 10px;
+  transition:flex-grow .55s var(--spring),border-radius .55s var(--spring),background .25s var(--effects),color .25s var(--effects)}
+.bgroup button:first-child{border-radius:22px 8px 8px 22px}
+.bgroup button:last-child{border-radius:8px 22px 22px 8px}
+.bgroup button:active{border-radius:14px;flex-grow:1.12}
+.bgroup button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary);border-radius:22px;flex-grow:1.3}
+.bgroup .c{font-weight:500;opacity:.75;margin-left:6px;font-size:12.5px;font-variant-numeric:tabular-nums}
 
 /* Filter-Chips (Material 3: 32px hoch, 8px Ecken) */
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
@@ -108,20 +125,30 @@ header.top p{margin:0;color:var(--on-surface-variant);font-size:14px}
 
 /* Karte je Brief. Status als runder Balken links: neu blau, zu erledigen gelb-braun, erledigt ohne */
 .card{position:relative;background:var(--surface-lowest);border:0;border-radius:var(--r);padding:14px 14px 14px 20px;display:flex;gap:14px;text-align:left;font:inherit;color:inherit;width:100%;align-items:flex-start;
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y;transition:background .15s,transform .15s var(--ease)}
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y;transition:background .2s var(--effects),transform .5s var(--spring-fast),border-radius .5s var(--spring-fast)}
 .card::before{content:"";position:absolute;left:7px;top:16px;bottom:16px;width:4px;border-radius:2px;background:transparent}
 .card.st-neu::before{background:var(--blue)}
 .card.st-todo::before{background:var(--tertiary)}
-.card:active{background:var(--surface-low)}
-.card .th{flex:none;width:48px;height:64px;border-radius:8px;background:var(--surface-mid);object-fit:cover;object-position:top}
-.card .th.ph{display:grid;place-items:center;color:var(--on-surface-variant)}
+.card:active{background:var(--surface-low);border-radius:16px;transform:scale(.985)}
+/* Vorschaubild in einer Form je Kategorie (sh-0 … sh-5); bei Auswahl Formwechsel zum Kreis mit Haken */
+.card .thw{position:relative;flex:none;width:48px;height:64px;overflow:hidden;background:var(--surface-mid);border-radius:10px;
+  transition:border-radius .6s var(--spring),height .6s var(--spring),background .25s var(--effects)}
+.thw.sh-1{border-radius:24px 8px 24px 8px} .thw.sh-2{border-radius:24px 24px 8px 8px} .thw.sh-3{border-radius:8px 24px 8px 24px}
+.thw.sh-4{border-radius:24px} .thw.sh-5{border-radius:24px 8px 8px 8px}
+.card .thw .th{display:block;width:100%;height:100%;object-fit:cover;object-position:top;transition:opacity .2s var(--effects)}
+.card .thw::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:9px;margin:-7px 0 0 -9px;border:solid var(--on-primary);border-width:0 0 3px 3px;transform:rotate(-45deg) scale(0);transition:transform .45s var(--spring-fast)}
+.card.sel .thw{border-radius:50%;height:48px;background:var(--primary)}
+.card.sel .thw .th{opacity:0}
+.card.sel .thw::after{transform:rotate(-45deg) scale(1)}
+body.selmode .card:not(.sel) .thw{box-shadow:inset 0 0 0 2px var(--outline)}
+.card .th.ph{display:grid!important;place-items:center;color:var(--on-surface-variant)}
 .card .th.ph svg{width:22px;height:22px}
 .card .body{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
 .card .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.card .snd{font-weight:500;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.card .snd{font-weight:650;font-size:16px;letter-spacing:-.005em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .card .dt{font-variant-numeric:tabular-nums;font-size:13px;color:var(--on-surface-variant);white-space:nowrap}
 .card .sbj{font-size:14px;color:var(--on-surface-variant);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.card.st-erledigt .snd{font-weight:400}
+.card.st-erledigt .snd{font-weight:500}
 .card .cat{font-size:12px;color:var(--primary);font-weight:500;margin-right:2px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .newdot{font-size:12px;font-weight:500;color:var(--blue)}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -129,7 +156,7 @@ header.top p{margin:0;color:var(--on-surface-variant);font-size:14px}
 .card .hit{font-size:13px;color:var(--on-surface-variant);background:var(--surface-low);border-radius:10px;padding:6px 10px;margin-top:6px}
 .card .hit mark{background:var(--tertiary-container);color:var(--on-tertiary-container);border-radius:3px;padding:0 1px}
 .tag{display:inline-block;font-size:12px;font-weight:500;padding:3px 10px;border-radius:8px;background:var(--surface-mid);color:var(--on-surface-variant)}
-.stamp{font-size:12px;font-weight:500;padding:3px 10px;border-radius:8px;white-space:nowrap}
+.stamp{font-size:12px;font-weight:700;padding:3px 10px;border-radius:8px;white-space:nowrap}
 .s-neu{color:var(--blue);background:var(--blue-container)} .s-todo{color:var(--on-tertiary-container);background:var(--tertiary-container)} .s-ok{color:var(--green);background:var(--green-container)} .s-bad{color:var(--on-error-container);background:var(--error-container)}
 .empty{background:var(--surface-low);border-radius:var(--r);padding:28px 20px;text-align:center;color:var(--on-surface-variant)}
 
@@ -141,7 +168,7 @@ header.top p{margin:0;color:var(--on-surface-variant);font-size:14px}
 .swipe.back .card{transition:transform .2s var(--ease)}
 
 /* Mehrfachauswahl */
-.card.sel{background:var(--secondary-container)}
+.card.sel{background:var(--secondary-container);border-radius:16px}
 .card .ck{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:50%;border:2px solid var(--outline);background:var(--surface-lowest);display:grid;place-items:center;font-size:13px;font-weight:700;color:transparent;z-index:1}
 .card.sel .ck{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .selbar{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--surface-mid);border-radius:var(--r-sheet) var(--r-sheet) 0 0;box-shadow:var(--e1);
@@ -153,11 +180,23 @@ header.top p{margin:0;color:var(--on-surface-variant);font-size:14px}
 .selacts .btn.danger{background:var(--error-container);color:var(--on-error-container)}
 body.selmode .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 
-/* Eingang-Knopf: großer schwebender Knopf (Extended FAB) */
-.fab{position:fixed;right:max(16px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(16px + env(safe-area-inset-bottom,0px));height:56px;display:flex;align-items:center;gap:12px;background:var(--primary-container);color:var(--on-primary-container);border:0;border-radius:16px;padding:0 20px 0 16px;box-shadow:var(--e3);z-index:7;font:inherit;font-weight:500;font-size:15px}
-.fab:active{box-shadow:var(--e1)}
-.fab svg{width:24px;height:24px}
-.fab .fabn{min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--primary);color:var(--on-primary);font:500 13px/24px var(--f-ui);text-align:center}
+/* Split-Button unten rechts: links „Eingang“, rechts Pfeil für das Menü */
+.split{position:fixed;right:max(16px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:7;display:flex;gap:2px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.18))}
+.split>button{height:56px;border:0;background:var(--primary);color:var(--on-primary);font:inherit;font-weight:600;font-size:15px;display:flex;align-items:center;transition:border-radius .5s var(--spring-fast)}
+.split .fab{gap:12px;padding:0 18px 0 16px;border-radius:28px 6px 6px 28px}
+.split .fab:active{border-radius:18px 6px 6px 18px}
+.split .more{width:52px;justify-content:center;border-radius:6px 28px 28px 6px}
+.split .more:active{border-radius:6px 18px 18px 6px}
+.split .more[aria-expanded="true"]{border-radius:28px;margin-left:4px}
+.split .more svg{transition:transform .5s var(--spring-fast)}
+.split .more[aria-expanded="true"] svg{transform:rotate(180deg)}
+.split svg{width:24px;height:24px}
+.fabn{min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--on-primary);color:var(--primary);font:700 13px/24px var(--f-ui);text-align:center}
+.addmenu{position:fixed;right:max(16px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:9;min-width:240px;background:var(--surface-mid);border-radius:24px;padding:8px;box-shadow:var(--e3);display:flex;flex-direction:column;gap:2px;transform-origin:100% 100%;animation:pop .45s var(--spring)}
+.addmenu button{display:flex;align-items:center;gap:14px;border:0;background:none;color:var(--on-surface);font:inherit;font-size:15px;font-weight:500;text-align:left;min-height:52px;padding:0 16px;border-radius:16px;transition:border-radius .4s var(--spring-fast),background .2s var(--effects)}
+.addmenu button:active{background:var(--secondary-container);border-radius:26px}
+.addmenu svg{width:22px;height:22px;color:var(--on-surface-variant)}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 
 /* Listen von Auswahlmöglichkeiten in Blättern */
 .newcat{display:flex;gap:8px;align-items:flex-end}
@@ -174,25 +213,29 @@ body.selmode .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .sheet-head .btnrow{flex:none;flex-wrap:nowrap;align-items:center}
 .xbtn{width:44px;height:44px;margin-right:-6px}
 .sheet-head::before{content:"";position:absolute;top:10px;left:50%;width:32px;height:4px;margin-left:-16px;border-radius:2px;background:var(--outline-variant)}
-.sheet-head h2{flex:1;margin:0;font-size:22px;line-height:28px;font-weight:400;min-width:0;overflow-wrap:break-word}
+.sheet-head h2{flex:1;margin:0;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.01em;min-width:0;overflow-wrap:break-word}
 .sec{background:var(--surface-lowest);border-radius:var(--r);padding:16px;margin-top:10px;display:flex;flex-direction:column;gap:10px}
 .sec h3{margin:0;font-size:14px;font-weight:500;color:var(--primary)}
 .hero .snd{font-size:14px;color:var(--on-surface-variant);font-weight:500}
-.hero .sbj{font-size:22px;font-weight:400;line-height:1.3}
+.hero .sbj{font-size:24px;font-weight:650;line-height:1.25;letter-spacing:-.01em}
 .summary{white-space:pre-line;font-size:15px}
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;font-size:15px}
 .kv .k{color:var(--on-surface-variant);font-size:14px}
 .kv .v{overflow-wrap:anywhere}
+.kv .v.em{font-weight:700;font-size:16px}
 .kv a{color:var(--primary)}
 
-/* Status-Auswahl als verbundene Segmente */
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--outline);border-radius:20px;overflow:hidden}
-.seg button{border:0;border-left:1px solid var(--outline);background:transparent;color:var(--on-surface);padding:0 6px;height:40px;font:inherit;font-size:14px;font-weight:500}
-.seg button:first-child{border-left:0}
-.seg button[aria-pressed="true"]{background:var(--secondary-container);color:var(--on-secondary-container)}
-.seg button[aria-pressed="true"].neu{background:var(--blue-container);color:var(--blue)}
-.seg button[aria-pressed="true"].todo{background:var(--tertiary-container);color:var(--on-tertiary-container)}
-.seg button[aria-pressed="true"].erledigt{background:var(--green-container);color:var(--green)}
+/* Status-Auswahl als Button Group mit Formwechsel */
+.seg{display:flex;gap:3px}
+.seg button{flex:1 1 0;min-width:0;height:48px;border:0;background:var(--surface-high);color:var(--on-surface);padding:0 6px;font:inherit;font-size:14px;font-weight:600;border-radius:8px;
+  transition:flex-grow .55s var(--spring),border-radius .55s var(--spring),background .25s var(--effects)}
+.seg button:first-child{border-radius:24px 8px 8px 24px}
+.seg button:last-child{border-radius:8px 24px 24px 8px}
+.seg button:active{border-radius:16px}
+.seg button[aria-pressed="true"]{border-radius:24px;flex-grow:1.25;background:var(--secondary-container);color:var(--on-secondary-container)}
+.seg button[aria-pressed="true"].neu{background:var(--primary);color:var(--on-primary)}
+.seg button[aria-pressed="true"].todo{background:var(--tertiary);color:#fff}
+.seg button[aria-pressed="true"].erledigt{background:var(--green);color:#fff}
 
 /* Formular */
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -205,9 +248,10 @@ textarea.mono{font-family:ui-monospace,"Roboto Mono",monospace;font-size:12.5px}
 
 /* Knöpfe als Pillen: gefüllt (primary), umrandet (Standard), nur Text (link) */
 .btnrow{display:flex;flex-wrap:wrap;gap:8px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border:1px solid var(--outline);background:transparent;color:var(--primary);border-radius:20px;padding:0 18px;font:inherit;font-size:14px;font-weight:500;line-height:1.2}
-.btn:active{background:rgba(31,107,94,.1)}
-.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.btn{transition:border-radius .45s var(--spring-fast),background .2s var(--effects);display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border:1px solid var(--outline);background:transparent;color:var(--primary);border-radius:20px;padding:0 18px;font:inherit;font-size:14px;font-weight:500;line-height:1.2}
+.btn:active{background:rgba(42,86,198,.1);border-radius:10px}
+.btn.primary:active{background:#2249ad}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary);font-weight:600}
 .btn.danger{color:var(--error);border-color:var(--error)}
 .btn.link{border:0;background:none;color:var(--primary);padding:0 10px}
 .btn[disabled]{opacity:.45}
@@ -261,7 +305,28 @@ details>summary h3::before{content:"▸ ";display:inline}details[open]>summary h
 details summary{cursor:pointer}
 
 @media (prefers-reduced-motion:no-preference){
-  .sheet{animation:up .3s var(--ease)}
-  @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+  .sheet{animation:up .55s var(--spring)}
+  .scrim{animation:fade .3s var(--effects)}
+  .toast{animation:snack .5s var(--spring)}
+  @keyframes up{from{transform:translateY(120px)}to{transform:none}}
+  @keyframes fade{from{background:rgba(0,0,0,0)}}
+  @keyframes snack{from{transform:translate(-50%,24px);opacity:0}}
 }
-@media (prefers-reduced-motion:reduce){.card,.grp .chev{transition:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* Schwebende Werkzeugleiste in der Brief-Ansicht; weicht beim Herunterscrollen aus, kommt beim Hochscrollen zurück */
+.ftb{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:3;margin:16px auto 0;width:max-content;max-width:100%;display:flex;gap:4px;padding:8px;
+  background:var(--primary-container);color:var(--on-primary-container);border-radius:32px;box-shadow:var(--e3);transition:transform .6s var(--spring),opacity .3s var(--effects)}
+.ftb.away{transform:translateY(calc(100% + 28px));opacity:0}
+.ftb button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:68px;height:56px;border:0;background:none;color:inherit;font:inherit;font-size:12px;font-weight:600;border-radius:20px;padding:0 8px;
+  transition:border-radius .45s var(--spring-fast),background .2s var(--effects)}
+.ftb button:active{background:rgba(0,23,75,.1);border-radius:12px}
+.ftb button.main{background:var(--primary);color:var(--on-primary);border-radius:24px}
+.ftb button.main:active{border-radius:14px}
+.ftb svg{width:22px;height:22px}
+
+/* Gewellte Fortschrittsanzeige (Texterkennung). Mit Prozent: Welle bis zum Stand, danach flache Spur. Ohne: laufende Welle. */
+.wavy{display:block;width:100%;height:14px;margin:4px 0 2px;color:var(--primary)}
+.wavy .track{stroke:var(--primary-container)}
+.wavy .wave{animation:wv 1s linear infinite}
+@keyframes wv{to{transform:translateX(-20px)}}

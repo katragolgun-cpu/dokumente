@@ -58,7 +58,7 @@ function toast(msg,act){const t=$("#toast");t.textContent=msg;
   t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,act?6000:2600)}
 // Eingang-Leiste oben, wenn Scans warten
 function updateInBar(){const b=$("#inBar");if(!b)return;const n=S.inbox?.length||0;
-  b.hidden=!n||!!S.q||!!S.sel;$("#btnAdd").hidden=!b.hidden||!!S.sel;$("#inBarT").textContent=n===1?"1 neuer Scan wartet":`${n} neue Scans warten`}
+  b.hidden=!n||!!S.q||!!S.sel;$("#fabWrap").hidden=!b.hidden||!!S.sel;if($("#fabWrap").hidden)closeAddMenu();$("#inBarT").textContent=n===1?"1 neuer Scan wartet":`${n} neue Scans warten`}
 const catNames=()=>S.settings.categories.map(c=>c.name);
 const docDate=d=>d.letterDate||(d.createdAt||"").slice(0,10)||today();
 const live=()=>S.docs.filter(d=>!S.deleted[d.id]);
@@ -139,7 +139,7 @@ function cardHtml(d){
   const i=dueInfo(d),sn=S.q?snippet(d,S.q):"";
   const on=S.sel?.has(d.id),showCat=!!d.category&&S.cat==="alle"&&S.group!=="kategorie";
   return `<button type="button" class="card st-${esc(d.status||"neu")}${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}>
-      ${S.sel?`<span class="ck" aria-hidden="true">✓</span>`:""}${d.thumbId?`<img class="th" data-thumb="${d.thumbId}" alt="">`:`<span class="th ph">${ICON_DOC}</span>`}
+      <span class="thw sh-${catShape(d.category)}" aria-hidden="true">${d.thumbId?`<img class="th" data-thumb="${d.thumbId}" alt="">`:`<span class="th ph">${ICON_DOC}</span>`}</span>
       <span class="body">
         <span class="r1"><span class="snd">${esc(d.sender||"Unbekannter Absender")}</span><span class="dt">${dfmt(docDate(d))}</span></span>
         <span class="sbj">${esc(d.subject||"Ohne Betreff")}</span>
@@ -163,11 +163,14 @@ function render(){
   const sts=STS;
   const stF=(sts.find(s=>s[0]===S.status)||sts[0])[2];
   const stL=(sts.find(s=>s[0]===S.status)||sts[0])[1],grL=(GROUPS.find(g=>g[0]===S.group)||GROUPS[0])[1];
-  const nAct=(S.status!=="alle")+(S.cat!=="alle")+(S.group!=="keine");
+  const quick=QUICK.some(q=>q[0]===S.status);
+  const nAct=(!quick)+(S.cat!=="alle")+(S.group!=="keine");
   $("#fBadge").hidden=!nAct;$("#fBadge").textContent=nAct;$("#btnFilter").setAttribute("aria-pressed",String(!!nAct));
   // Zeile mit aktiven Filtern (Start: alle Briefe): Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
   $("#actChips").hidden=!!S.q||!!S.sel||!nAct;
-  $("#actChips").innerHTML=(S.status==="alle"?`<button type="button" class="chip on plain" data-f="open" aria-label="Filter öffnen">${stL}<span class="c">${cnt(stF)}</span></button>`
+  $("#stGroup").hidden=!!S.q||!!S.sel;
+  $("#stGroup").innerHTML=QUICK.map(([k,l])=>`<button type="button" data-qs="${k}" aria-pressed="${S.status===k}">${l}<span class="c">${cnt((STS.find(x=>x[0]===k)||STS[0])[2])}</span></button>`).join("");
+  $("#actChips").innerHTML=(quick?""
       :`<button type="button" class="chip on" data-f="status" aria-label="Status ${stL} entfernen">${stL}<span class="c">${cnt(stF)}</span><span class="x" aria-hidden="true">×</span></button>`)
     +(S.cat!=="alle"?`<button type="button" class="chip on" data-f="cat" aria-label="Kategorie ${esc(S.cat)} entfernen">${esc(S.cat)}<span class="x" aria-hidden="true">×</span></button>`:"")
     +(S.group!=="keine"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung entfernen">Nach ${grL}<span class="x" aria-hidden="true">×</span></button>`:"");
@@ -197,6 +200,10 @@ function render(){
   list.querySelectorAll("img[data-thumb]").forEach(async img=>{const d=S.docs.find(x=>x.thumbId===img.dataset.thumb);const u=d&&await thumbUrl(d);if(u)img.src=u;else img.replaceWith(Object.assign(document.createElement("span"),{className:"th ph",innerHTML:ICON_DOC}))});
 }
 /* ================= Filter (Panel von unten) ================= */
+// Schnellfilter oben (Button Group); Neu und Zu erledigen nur im Filter-Panel
+const QUICK=[["alle","Alle"],["offen","Offen"],["erledigt","Erledigt"]];
+// Feste Form je Kategorie für das Vorschaubild (6 Formen)
+function catShape(c){let h=0;for(const ch of String(c||""))h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)%6}
 const STS=[["alle","Alle",()=>true],["offen","Offen",d=>isOpen(d)],["neu","Neu",d=>d.status==="neu"],["todo","Zu erledigen",d=>d.status==="todo"],["erledigt","Erledigt",d=>d.status==="erledigt"]];
 function filterBody(all,cnt,stF){
   const cats=["alle",...catNames()];
@@ -274,7 +281,24 @@ $("#list").addEventListener("pointermove",e=>{
   setTimeout(()=>{if(go)swipeDone(id);else if(wrap.isConnected){wrap.replaceWith(card)}},200)}));
 $("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preventDefault();SW.block=false}},true);
 $("#dueBox").addEventListener("click",e=>{if(e.target.closest("[data-due]")){S.dueAll=!S.dueAll;return render()}const b=e.target.closest("[data-id]");if(b)openView(b.dataset.id)});
-$("#btnAdd").addEventListener("click",()=>openInbox());
+$("#btnAdd").addEventListener("click",()=>{closeAddMenu();openInbox()});
+$("#stGroup").addEventListener("click",e=>{const b=e.target.closest("[data-qs]");if(!b)return;S.status=b.dataset.qs;render()});
+/* Split-Button: Menü mit „PDF vom Handy wählen“ und „Neue Kategorie“ */
+function closeAddMenu(){const m=$("#addMenu");if(m&&!m.hidden){m.hidden=true;$("#btnAddMenu").setAttribute("aria-expanded","false")}}
+$("#btnAddMenu").addEventListener("click",e=>{e.stopPropagation();const m=$("#addMenu"),open=m.hidden;m.hidden=!open;$("#btnAddMenu").setAttribute("aria-expanded",String(open))});
+document.addEventListener("click",e=>{if(!e.target.closest("#addMenu,#btnAddMenu"))closeAddMenu()});
+$("#addMenu").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;closeAddMenu();
+  if(b.dataset.add==="pdf"){const p=$("#pick");p.value="";p.onchange=()=>{const f=p.files[0];if(f)takeIncoming(f)};p.click();return}
+  if(b.dataset.add==="cat")return newCategorySheet()});
+function newCategorySheet(){
+  S.edit={mode:"newcat",urls:[]};
+  sheet("Neue Kategorie",`<div class="sec"><label class="f">Name<input id="ncName2" placeholder="z. B. Kindergeld" autocomplete="off" enterkeyhint="done"></label>
+    <div class="status">Wird als Ordner in „Dokumente“ in Google Drive angelegt.</div><div id="edStatus" class="status"></div>
+    <div class="btnrow"><button type="button" class="btn primary" data-act="mk">Anlegen</button></div></div>`,BTN_X);
+  const go=async()=>{const v=$("#ncName2").value;if(v.trim()&&catNames().some(c=>fold(c)===fold(v.replace(/\s+/g," ").trim())))return setStatus("Diese Kategorie gibt es schon.",true);try{setStatus("Wird angelegt …");const n=await createCategory(v);closeSheet();render();toast(`Kategorie „${n}“ angelegt`)}catch(err){setStatus(err.message||"Anlegen nicht möglich.",true)}};
+  $("#scrim").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;if(b.dataset.act==="close")return closeSheet();if(b.dataset.act==="mk")go()});
+  $("#ncName2").addEventListener("keydown",e=>{if(e.key==="Enter")go()});setTimeout(()=>$("#ncName2")?.focus(),50);
+}
 $("#inBar").addEventListener("click",()=>openInbox());
 $("#btnSettings").addEventListener("click",()=>openSettings());
 (()=>{const q=$("#q"),c=$("#qClear");let t;

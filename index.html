@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Dokumente</title>
-<meta name="theme-color" content="#f5faf7">
+<meta name="theme-color" content="#f9f9ff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -18,13 +18,15 @@
   </header>
   <div class="srow"><div class="search" role="search"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="text" inputmode="search" id="q" placeholder="Suchen: Absender, Schlagwort, Text, Aktenzeichen" aria-label="Dokumente durchsuchen" autocomplete="off" enterkeyhint="search"><button type="button" id="qClear" aria-label="Suche leeren" hidden>×</button></div>
   <button class="iconbtn" id="btnFilter" type="button" aria-label="Filter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="fbadge" id="fBadge" hidden></span></button></div>
+  <div class="bgroup" id="stGroup" role="group" aria-label="Schnellfilter Status"></div>
   <button type="button" class="inbar" id="inBar" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg><span class="t"><b id="inBarT"></b><small>Im Ordner „0 Eingang“</small></span><span class="go">Verarbeiten</span></button>
   <div id="importBar" class="hint" hidden></div>
   <section id="dueBox" class="due-box" hidden></section>
   <nav class="chips act" id="actChips" aria-label="Aktive Filter"></nav>
   <section class="list" id="list" aria-live="polite"><div class="empty">Dokumente werden geladen …</div></section>
 </div>
-<button class="fab" id="btnAdd" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Eingang<span class="fabn" id="inboxN" hidden></span></button>
+<div class="split" id="fabWrap"><button class="fab" id="btnAdd" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Eingang<span class="fabn" id="inboxN" hidden></span></button><button class="more" id="btnAddMenu" type="button" aria-label="Weitere Aktionen" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button></div>
+<div class="addmenu" id="addMenu" role="menu" hidden><button type="button" role="menuitem" data-add="pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>PDF vom Handy wählen</button><button type="button" role="menuitem" data-add="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>Neue Kategorie</button></div>
 <div class="selbar" id="selBar" hidden><div class="in">
   <div class="selhead"><button type="button" class="btn link" data-sel="cancel">Abbrechen</button><span id="selCount">0 ausgewählt</span><button type="button" class="btn link" data-sel="all" id="selAll">Alle</button></div>
   <div class="selacts"><button type="button" class="btn" data-sel="status">Status</button><button type="button" class="btn" data-sel="cat">Kategorie</button><button type="button" class="btn" data-sel="share">Teilen</button><button type="button" class="btn danger" data-sel="del">Löschen</button></div>
