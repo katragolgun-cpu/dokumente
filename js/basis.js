@@ -51,7 +51,14 @@ async function copyText(t){
   document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();
   toast(ok?"Text kopiert":"Kopieren nicht möglich");
 }
-function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
+// Snackbar unten; optional mit Aktion, z. B. toast("Erledigt",{label:"Rückgängig",fn:()=>…})
+function toast(msg,act){const t=$("#toast");t.textContent=msg;
+  if(act){const b=document.createElement("button");b.type="button";b.className="tact";b.textContent=act.label;
+    b.addEventListener("click",()=>{clearTimeout(toast.t);t.hidden=true;act.fn()});t.appendChild(b)}
+  t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,act?6000:2600)}
+// Eingang-Leiste oben, wenn Scans warten
+function updateInBar(){const b=$("#inBar");if(!b)return;const n=S.inbox?.length||0;
+  b.hidden=!n||!!S.q||!!S.sel;$("#inBarT").textContent=n===1?"1 neuer Scan wartet":`${n} neue Scans warten`}
 const catNames=()=>S.settings.categories.map(c=>c.name);
 const docDate=d=>d.letterDate||(d.createdAt||"").slice(0,10)||today();
 const live=()=>S.docs.filter(d=>!S.deleted[d.id]);
@@ -129,13 +136,13 @@ function selectGrp(k){
 const ICON_CHEV=`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`;
 function cardHtml(d){
   const i=dueInfo(d),sn=S.q?snippet(d,S.q):"";
-  const on=S.sel?.has(d.id);
+  const on=S.sel?.has(d.id),showCat=!!d.category&&S.cat==="alle"&&S.group!=="kategorie";
   return `<button type="button" class="card st-${esc(d.status||"neu")}${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}>
       ${S.sel?`<span class="ck" aria-hidden="true">✓</span>`:""}${d.thumbId?`<img class="th" data-thumb="${d.thumbId}" alt="">`:`<span class="th ph">${ICON_DOC}</span>`}
       <span class="body">
         <span class="r1"><span class="snd">${esc(d.sender||"Unbekannter Absender")}</span><span class="dt">${dfmt(docDate(d))}</span></span>
         <span class="sbj">${esc(d.subject||"Ohne Betreff")}</span>
-        <span class="meta"><span class="vh">Status: ${STATUS[d.status]||"Neu"}.</span>${d.status==="neu"?`<span class="newdot">Neu</span>`:""}${i?`<span class="stamp ${i.over||i.n<=3?"s-bad":"s-todo"}">${esc(d.deadlineKind||"Frist")} ${i.text}</span>`:""}${(d.tags||[]).slice(0,2).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</span>
+        <span class="meta">${showCat?`<span class="cat">${esc(d.category)}</span>`:""}<span class="vh">Status: ${STATUS[d.status]||"Neu"}.</span>${d.status==="neu"?`<span class="newdot">Neu</span>`:""}${i?`<span class="stamp ${i.over||i.n<=3?"s-bad":"s-todo"}">${esc(d.deadlineKind||"Frist")} ${i.text}</span>`:""}${(d.tags||[]).slice(0,2).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</span>
         ${sn?`<span class="hit">${sn}</span>`:""}
       </span></button>`;
 }
@@ -168,7 +175,7 @@ function render(){
   rows.sort((a,b)=>docDate(b).localeCompare(docDate(a))||(b.createdAt||"").localeCompare(a.createdAt||""));
   S.shown=rows.map(d=>d.id);
   if(S.sel){const ids=new Set(all.map(d=>d.id));for(const id of [...S.sel])if(!ids.has(id))S.sel.delete(id)}
-  updateSelBar();
+  updateSelBar();updateInBar();
   const list=$("#list");
   if(!all.length){list.innerHTML=`<div class="empty">Noch keine Dokumente.<br>Brief mit dem Drive-Scanner scannen und in „Dokumente/0 Eingang“ speichern. Dann hier auf „Eingang“ tippen.</div>`;return}
   if(!rows.length){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
@@ -231,8 +238,42 @@ $("#list").addEventListener("click",e=>{
   if(LP.fired){LP.fired=false;return}
   if(S.sel){toggleSel(b.dataset.id);return}
   openView(b.dataset.id)});
+/* Wischen nach rechts = erledigt (mit Rückgängig). Nur außerhalb der Mehrfachauswahl und nur für offene Briefe. */
+const SW={id:null,x:0,y:0,dx:0,on:false,card:null,wrap:null,block:false};
+const ICON_CHECK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+async function setDocStatus(d,s){d.status=s;d.updatedAt=new Date().toISOString();await dbPut("docs",d);render();scheduleSync()}
+async function swipeDone(id){
+  const d=live().find(x=>x.id===id);if(!d)return;const old=d.status;
+  await setDocStatus(d,"erledigt");try{navigator.vibrate?.(15)}catch{}
+  toast("Als erledigt markiert",{label:"Rückgängig",fn:()=>setDocStatus(d,old)});
+}
+function swipeEnd(){SW.id=null;SW.on=false;SW.card=null;SW.wrap=null}
+$("#list").addEventListener("pointerdown",e=>{
+  if(S.sel||e.pointerType==="mouse"&&e.button!==0)return;
+  const c=e.target.closest(".card[data-id]");if(!c)return;
+  const d=live().find(x=>x.id===c.dataset.id);if(!d||d.status==="erledigt")return;
+  Object.assign(SW,{id:d.id,x:e.clientX,y:e.clientY,dx:0,on:false,card:c,wrap:null})});
+$("#list").addEventListener("pointermove",e=>{
+  if(!SW.id)return;const dx=e.clientX-SW.x,dy=e.clientY-SW.y;
+  if(!SW.on){
+    if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx))return swipeEnd();
+    if(dx<12||dx<Math.abs(dy)*1.5)return;
+    SW.on=true;clearTimeout(LP.t);LP.t=null;
+    const w=document.createElement("div");w.className="swipe";w.innerHTML=`<span class="sw-l">${ICON_CHECK}Erledigt</span>`;
+    SW.card.replaceWith(w);w.appendChild(SW.card);SW.wrap=w;
+    try{SW.card.setPointerCapture(e.pointerId)}catch{}
+  }
+  SW.dx=Math.max(0,dx);SW.card.style.transform=`translateX(${SW.dx}px)`});
+["pointerup","pointercancel"].forEach(ev=>$("#list").addEventListener(ev,e=>{
+  if(!SW.on)return swipeEnd();
+  const {card,wrap,id}=SW,go=ev==="pointerup"&&SW.dx>card.offsetWidth*.35;SW.block=true;setTimeout(()=>SW.block=false,350);
+  wrap.classList.add("back");card.style.transform=go?`translateX(${card.offsetWidth}px)`:"";
+  swipeEnd();
+  setTimeout(()=>{if(go)swipeDone(id);else if(wrap.isConnected){wrap.replaceWith(card)}},200)}));
+$("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preventDefault();SW.block=false}},true);
 $("#dueBox").addEventListener("click",e=>{const b=e.target.closest("[data-id]");if(b)openView(b.dataset.id)});
 $("#btnAdd").addEventListener("click",()=>openInbox());
+$("#inBar").addEventListener("click",()=>openInbox());
 $("#btnSettings").addEventListener("click",()=>openSettings());
 (()=>{const q=$("#q"),c=$("#qClear");let t;
 q.addEventListener("input",()=>{c.hidden=!q.value;clearTimeout(t);t=setTimeout(()=>{S.q=q.value.trim();render()},150)});

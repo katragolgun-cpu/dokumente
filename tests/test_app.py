@@ -346,10 +346,42 @@ def test_pruefsumme(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_bedienung(p):
+    print("Eingang-Leiste, Kategorie auf der Karte, Wischen = erledigt")
+    docs = [doc(1, status="todo", category="Steuern", folder="C_STEU"), doc(2, status="neu")]
+    files = FOLDERS + [{"id": "S1", "name": "Scan 1.pdf", "parents": ["INB"], "mimeType": "application/pdf"},
+                       {"id": "S2", "name": "Scan 2.pdf", "parents": ["INB"], "mimeType": "application/pdf"}]
+    dr = FakeDrive(files); b, pg, errs = run(p, dr, docs)
+    pg.wait_for_timeout(1000)
+    check(pg.is_visible("#inBar") and "2 neue Scans" in pg.inner_text("#inBar"), "Eingang-Leiste zeigt 2 Scans")
+    pg.click("#inBar"); pg.wait_for_timeout(600)
+    check(pg.locator(".sheet-head h2", has_text="Eingang").count() == 1, "Eingang-Leiste öffnet den Eingang")
+    pg.evaluate("closeSheet()")
+    check(pg.inner_text(".card[data-id=d1] .cat") == "Steuern", "Kategorie auf der Karte")
+    pg.evaluate("S.cat='Steuern';render()")
+    check(pg.locator(".card .cat").count() == 0, "keine Kategorie auf der Karte bei Kategorie-Filter")
+    pg.evaluate("S.cat='alle';render()")
+    box = pg.locator(".card[data-id=d1]").bounding_box(); y = box["y"] + box["height"] / 2
+    pg.mouse.move(box["x"] + 30, y); pg.mouse.down()
+    for i in range(1, 11): pg.mouse.move(box["x"] + 30 + i * 25, y + 2)
+    pg.mouse.up(); pg.wait_for_timeout(900)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d1').status") == "erledigt", "Wischen setzt erledigt")
+    check(pg.locator(".sheet").count() == 0, "Wischen öffnet keinen Brief")
+    check("Rückgängig" in pg.inner_text("#toast"), "Hinweis mit Rückgängig")
+    pg.click("#toast .tact"); pg.wait_for_timeout(500)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d1').status") == "todo", "Rückgängig stellt Status wieder her")
+    box = pg.locator(".card[data-id=d2]").bounding_box(); y = box["y"] + box["height"] / 2
+    pg.mouse.move(box["x"] + 30, y); pg.mouse.down(); pg.mouse.move(box["x"] + 60, y); pg.mouse.up(); pg.wait_for_timeout(700)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d2').status") == "neu", "kurzes Wischen ändert nichts")
+    pg.click(".card[data-id=d2]"); pg.wait_for_timeout(700)
+    check(pg.locator(".sheet").count() == 1, "Antippen öffnet den Brief weiterhin")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()

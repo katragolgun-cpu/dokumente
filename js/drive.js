@@ -291,7 +291,7 @@ function markInboxSame(){
   const byMd5=new Map(live().filter(d=>d.md5).map(d=>[d.md5,d]));
   for(const f of S.inbox)f.same=!f.known&&f.md5Checksum?byMd5.get(f.md5Checksum)?.id||null:null;
 }
-function updateInboxN(){const n=S.inbox.length,e=$("#inboxN");if(!e)return;e.hidden=!n;e.textContent=n;$("#btnAdd").setAttribute("aria-label",n?`Eingang, ${n} neue Scans`:"Eingang")}
+function updateInboxN(){const n=S.inbox.length,e=$("#inboxN");if(!e)return;e.hidden=!n;e.textContent=n;$("#btnAdd").setAttribute("aria-label",n?`Eingang, ${n} neue Scans`:"Eingang");updateInBar()}
 const INBOX_HELP="Brief mit dem Google-Drive-Scanner scannen und im Ordner „Dokumente/0 Eingang“ speichern.";
 async function openInbox(){
   const s=S.settings;S.edit={mode:"inbox",urls:[]};

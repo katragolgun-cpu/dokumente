@@ -13,8 +13,9 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 - Löschen nur in den Drive-Papierkorb, nie endgültig.
 
 ## Dateien
-- `index.html` – Gerüst: CSS und HTML, lädt die Skripte unten in fester Reihenfolge. Eingangsordner heißt `0 Eingang` (steht in Drive oben).
-- `js/*.js` – die App als klassische Skripte (keine Module, gemeinsame globale Namen), Reihenfolge: `basis.js` (Speicher, Zustand, Suche, Liste, Gruppierung, Filter), `bausteine.js` (Sheets, Großansicht), `erfassen.js` (Formular, Ansicht, Löschen, Mehrfachauswahl, Teilen), `einstellungen.js`, `scanner.js` (Texterkennung, PDF), `drive.js` (Google Drive, Kategorien, Eingang, Kalender, Abgleich), `import.js` (Teilen-Menü, Import, Umsortieren), `start.js`. Beim Laden nur Funktionen aus früheren Dateien direkt aufrufen.
+- `index.html` – Gerüst (HTML), lädt `css/app.css` und die Skripte unten in fester Reihenfolge.
+- `css/app.css` – Aussehen nach Material You (Material 3), nur hell, kein Dunkelmodus. Farben als Material-3-Rollen in `:root` (`--primary`, `--surface-…`, `--tertiary-container` usw.); ältere Namen (`--accent`, `--ink` …) zeigen darauf. Keine Großbuchstaben-Überschriften, keine Monospace-Schrift für Zahlen. Eingangsordner heißt `0 Eingang` (steht in Drive oben).
+- `js/*.js` – die App als klassische Skripte (keine Module, gemeinsame globale Namen), Reihenfolge: `basis.js` (Speicher, Zustand, Suche, Liste, Gruppierung, Filter), `bausteine.js` (Sheets, Großansicht), `erfassen.js` (Formular, Ansicht, Löschen, Mehrfachauswahl, Teilen), `einstellungen.js`, `scanner.js` (Texterkennung, PDF), `drive.js` (Google Drive, Kategorien, Eingang, Kalender, Abgleich), `import.js` (Teilen-Menü, Fortschrittszeile, Umsortieren), `start.js`. Beim Laden nur Funktionen aus früheren Dateien direkt aufrufen.
 - `tests/test_app.py` – Browser-Tests mit nachgebildeter Drive-API (nur ausgedachte Daten).
 - `parser.js` – `Letter.parseLetter(text, ctx)`: Absender, Betreff, Datum, Aktenzeichen, Betrag, Frist, Kategorie, Schlagwörter, Kurzinfo. Nur Regeln. Stellt auch `Letter.fold` bereit.
 - `sw.js` – Service Worker für Offline-Betrieb.
@@ -23,12 +24,13 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 ## Daten
 - Auf dem Gerät: IndexedDB mit den Stores `docs`, `files`, `meta`. Kleinkram in `localStorage` (`gtok`, `gscope`, `glog`, `grp` usw.).
 - In Google Drive: `Dokumente/<Kategorie>/<Jahr>/<Datum>_<Absender>_<Betreff>.pdf`, Angaben je Brief als versteckte App-Felder an der Datei (Wahrheit), Index-Datei nur noch Sicherung (OCR-Text, sofort bei neuem Text, sonst täglich), tägliche Sicherungen unter `_App-Daten/Sicherungen`. Abgleich über die Drive-Änderungsliste.
-- Google-Anmeldung per OAuth-Token-Flow im Browser (`GOOGLE_CLIENT_ID` in `index.html`, Cloud-Projekt 592336920931). Voller Drive-Zugriff (`drive`, seit v14 für Eingang und Kategorie-Ordner) und `calendar.events`; Gmail-Lesezugriff nur für den einmaligen Import. Umsortieren per Liste `dokumente-umsortieren.json` (siehe Konzept Punkt 14).
+- Google-Anmeldung per OAuth-Token-Flow im Browser (`GOOGLE_CLIENT_ID` in `index.html`, Cloud-Projekt 592336920931). Voller Drive-Zugriff (`drive`, seit v14 für Eingang und Kategorie-Ordner) und `calendar.events`. Der einmalige Import aus Drive und Gmail ist seit v28 entfernt. Bewusst kein Anmeldefenster (Google Identity Services): der stille Neu-Login im Hintergrund braucht die Weiterleitung. Umsortieren per Liste `dokumente-umsortieren.json` (siehe Konzept Punkt 14).
 
 ## Regeln für Änderungen
 - Bei jeder Änderung an App-Dateien `VERSION` in `sw.js` um eins erhöhen (z. B. `v12` -> `v13`). Sonst bekommt das Handy das Update nicht.
 - Stil im bestehenden Code beibehalten: kompaktes Vanilla-JS, Hilfsfunktionen `$`, `esc`, `fold`, `dfmt`, Zustand in `S`, Anzeige über `render()`.
 - Benutzer-Texte auf Deutsch, kurz und klar.
+- Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt offene Briefe auf erledigt (Snackbar mit „Rückgängig“, `toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
   ```
   for f in parser.js js/*.js sw.js; do node --check $f || echo FEHLER $f; done
