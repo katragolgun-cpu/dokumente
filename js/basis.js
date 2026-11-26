@@ -58,7 +58,7 @@ function toast(msg,act){const t=$("#toast");t.textContent=msg;
   t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,act?6000:2600)}
 // Eingang-Leiste oben, wenn Scans warten
 function updateInBar(){const b=$("#inBar");if(!b)return;const n=S.inbox?.length||0;
-  b.hidden=!n||!!S.q||!!S.sel;$("#inBarT").textContent=n===1?"1 neuer Scan wartet":`${n} neue Scans warten`}
+  b.hidden=!n||!!S.q||!!S.sel;$("#btnAdd").hidden=!b.hidden||!!S.sel;$("#inBarT").textContent=n===1?"1 neuer Scan wartet":`${n} neue Scans warten`}
 const catNames=()=>S.settings.categories.map(c=>c.name);
 const docDate=d=>d.letterDate||(d.createdAt||"").slice(0,10)||today();
 const live=()=>S.docs.filter(d=>!S.deleted[d.id]);
@@ -133,6 +133,7 @@ function selectGrp(k){
   const allOn=ids.every(id=>S.sel.has(id));ids.forEach(id=>allOn?S.sel.delete(id):S.sel.add(id));
   try{navigator.vibrate?.(25)}catch{}render();
 }
+const BTN_X=`<button type="button" class="iconbtn xbtn" data-act="close" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
 const ICON_CHEV=`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`;
 function cardHtml(d){
   const i=dueInfo(d),sn=S.q?snippet(d,S.q):"";
@@ -142,7 +143,7 @@ function cardHtml(d){
       <span class="body">
         <span class="r1"><span class="snd">${esc(d.sender||"Unbekannter Absender")}</span><span class="dt">${dfmt(docDate(d))}</span></span>
         <span class="sbj">${esc(d.subject||"Ohne Betreff")}</span>
-        <span class="meta">${showCat?`<span class="cat">${esc(d.category)}</span>`:""}<span class="vh">Status: ${STATUS[d.status]||"Neu"}.</span>${d.status==="neu"?`<span class="newdot">Neu</span>`:""}${i?`<span class="stamp ${i.over||i.n<=3?"s-bad":"s-todo"}">${esc(d.deadlineKind||"Frist")} ${i.text}</span>`:""}${(d.tags||[]).slice(0,2).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</span>
+        <span class="meta">${showCat?`<span class="cat">${esc(d.category)}</span>`:""}<span class="vh">Status: ${STATUS[d.status]||"Neu"}.</span>${i?`<span class="stamp ${i.over||i.n<=3?"s-bad":"s-todo"}">${esc(d.deadlineKind||"Frist")} ${i.text}</span>`:""}${(d.tags||[]).slice(0,i?0:2).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</span>
         ${sn?`<span class="hit">${sn}</span>`:""}
       </span></button>`;
 }
@@ -153,9 +154,10 @@ function render(){
   // Fristen
   const due=all.map(d=>({d,i:dueInfo(d)})).filter(x=>x.i&&x.i.soon).sort((a,b)=>a.d.deadline.localeCompare(b.d.deadline));
   const box=$("#dueBox");box.hidden=!due.length||!!S.q||!!S.sel;
-  if(due.length)box.innerHTML=`<h2>Bald fällig</h2>`+due.slice(0,6).map(({d,i})=>`<button type="button" class="due-item${i.over?" over":""}" data-id="${d.id}">
-      <span style="min-width:0"><span class="t">${esc(d.sender||"Unbekannt")}</span><br><span class="s">${esc(d.deadlineKind||"Frist")}: ${esc(d.subject||"")}</span></span>
-      <span class="d">${dfmt(d.deadline)}<br><span class="s">${i.text}</span></span></button>`).join("")+(due.length>6?`<span class="s" style="font-size:12.5px;opacity:.85">und ${due.length-6} weitere</span>`:"");
+  if(due.length){const n=S.dueAll?due.length:3;
+    box.innerHTML=`<h2>Bald fällig <span class="n">${due.length}</span></h2>`+due.slice(0,n).map(({d,i})=>`<button type="button" class="due-item${i.over?" over":""}" data-id="${d.id}">
+      <span class="t">${esc(d.sender||"Unbekannt")}<span class="s">${esc(d.deadlineKind||"Frist")}: ${esc(d.subject||"")}</span></span><span class="d">${i.text}</span></button>`).join("")
+      +(due.length>3?`<button type="button" class="due-more" data-due="more">${S.dueAll?"Weniger anzeigen":`${due.length-3} weitere anzeigen`}</button>`:"")}
   // Filter
   const cnt=f=>all.filter(f).length;
   const sts=STS;
@@ -164,7 +166,7 @@ function render(){
   const nAct=(S.status!=="alle")+(S.cat!=="alle")+(S.group!=="keine");
   $("#fBadge").hidden=!nAct;$("#fBadge").textContent=nAct;$("#btnFilter").setAttribute("aria-pressed",String(!!nAct));
   // Zeile mit aktiven Filtern (Start: alle Briefe): Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
-  $("#actChips").hidden=!!S.q||!!S.sel;
+  $("#actChips").hidden=!!S.q||!!S.sel||!nAct;
   $("#actChips").innerHTML=(S.status==="alle"?`<button type="button" class="chip on plain" data-f="open" aria-label="Filter öffnen">${stL}<span class="c">${cnt(stF)}</span></button>`
       :`<button type="button" class="chip on" data-f="status" aria-label="Status ${stL} entfernen">${stL}<span class="c">${cnt(stF)}</span><span class="x" aria-hidden="true">×</span></button>`)
     +(S.cat!=="alle"?`<button type="button" class="chip on" data-f="cat" aria-label="Kategorie ${esc(S.cat)} entfernen">${esc(S.cat)}<span class="x" aria-hidden="true">×</span></button>`:"")
@@ -271,7 +273,7 @@ $("#list").addEventListener("pointermove",e=>{
   swipeEnd();
   setTimeout(()=>{if(go)swipeDone(id);else if(wrap.isConnected){wrap.replaceWith(card)}},200)}));
 $("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preventDefault();SW.block=false}},true);
-$("#dueBox").addEventListener("click",e=>{const b=e.target.closest("[data-id]");if(b)openView(b.dataset.id)});
+$("#dueBox").addEventListener("click",e=>{if(e.target.closest("[data-due]")){S.dueAll=!S.dueAll;return render()}const b=e.target.closest("[data-id]");if(b)openView(b.dataset.id)});
 $("#btnAdd").addEventListener("click",()=>openInbox());
 $("#inBar").addEventListener("click",()=>openInbox());
 $("#btnSettings").addEventListener("click",()=>openSettings());

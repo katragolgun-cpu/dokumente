@@ -170,7 +170,7 @@ async function openView(id){
     <div class="sec"><div class="btnrow"><button type="button" class="btn primary" data-act="open">Dokument öffnen</button><button type="button" class="btn" data-act="share">Teilen</button>${d.text?`<button type="button" class="btn" data-act="copytext">Text kopieren</button>`:""}<button type="button" class="btn" data-act="edit">Bearbeiten</button></div></div>
     ${d.text?`<div class="sec"><details><summary class="status">Erkannter Text</summary><div class="status" style="white-space:pre-wrap;margin-top:8px;font-size:12.5px;user-select:text;-webkit-user-select:text">${esc(d.text)}</div></details></div>`:""}
     <div class="sec"><div class="btnrow"><button type="button" class="btn danger" data-act="del">Löschen</button></div></div>
-  `,`<button type="button" class="btn" data-act="close">Schließen</button>`);
+  `,BTN_X);
   $("#scrim").addEventListener("click",async e=>{
     const b=e.target.closest("[data-act]");if(!b)return;
     switch(b.dataset.act){

@@ -295,7 +295,7 @@ function updateInboxN(){const n=S.inbox.length,e=$("#inboxN");if(!e)return;e.hid
 const INBOX_HELP="Brief mit dem Google-Drive-Scanner scannen und im Ordner „Dokumente/0 Eingang“ speichern.";
 async function openInbox(){
   const s=S.settings;S.edit={mode:"inbox",urls:[]};
-  const msg=(t,btn,act)=>{sheet("Eingang",`<div class="sec"><p class="status" style="margin:0">${t}</p>${btn?`<div class="btnrow"><button type="button" class="btn primary" data-act="${act}">${btn}</button></div>`:""}</div>`,`<button type="button" class="btn" data-act="close">Schließen</button>`);
+  const msg=(t,btn,act)=>{sheet("Eingang",`<div class="sec"><p class="status" style="margin:0">${t}</p>${btn?`<div class="btnrow"><button type="button" class="btn primary" data-act="${act}">${btn}</button></div>`:""}</div>`,BTN_X);
     $("#scrim").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;closeSheet();if(b.dataset.act==="link")connectDrive(false);if(b.dataset.act==="relog")connectDrive(true)})};
   if(!s.driveLinked)return msg("Für den Eingang zuerst mit Google Drive verbinden. "+INBOX_HELP,"Mit Google Drive verbinden","link");
   if(!hasDriveFull())return msg("Die App braucht jetzt Zugriff auf dein Google Drive, um Scans aus „Dokumente/0 Eingang“ und deine Kategorie-Ordner zu lesen. Google fragt einmal nach.","Zugriff erlauben","link");
@@ -309,7 +309,7 @@ async function openInbox(){
           <div class="btnrow" style="margin-top:8px"><button type="button" class="btn danger" data-act="dropsame" data-id="${esc(f.id)}">In den Papierkorb</button><button type="button" class="btn" data-act="take" data-id="${esc(f.id)}">Trotzdem verarbeiten</button></div></div>`)(S.docs.find(d=>d.id===f.same))
         :`<button type="button" class="btn" data-act="take" data-id="${esc(f.id)}">${esc(f.name)}<small>gescannt am ${dfmt((f.createdTime||"").slice(0,10))}${+f.size?` · ${Math.max(1,Math.round(f.size/1024))} KB`:""}</small></button>`}).join("")}</div>`
         :`<p class="status" style="margin:0">Keine neuen Scans. ${INBOX_HELP}</p>`}</div>`,
-      `<button type="button" class="btn" data-act="close">Schließen</button><button type="button" class="btn" data-act="reload">Aktualisieren</button>`);
+      `<button type="button" class="btn" data-act="reload">Aktualisieren</button>${BTN_X}`);
     $("#scrim").addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b)return;
       if(b.dataset.act==="close")return closeSheet();
       if(b.dataset.act==="reload")return load();
