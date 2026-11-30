@@ -448,10 +448,39 @@ def test_google_texterkennung(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_alle_neu_lesen(p):
+    print("Text aller Briefe neu lesen")
+    text = "Stadtwerke Duisburg AG\nPostfach 1\n47051 Duisburg\n\nDuisburg, 12.11.2026\n\nJahresabrechnung Strom\n\nSehr geehrter Herr Muster,\nbitte zahlen Sie 84,20 EUR bis zum 15.12.2026.\n"
+    copies = []
+    def extra(route, m, u, uq):
+        mc = re.search(r"/files/([^/?]+)/copy", u)
+        if m == "POST" and mc:
+            copies.append(mc.group(1)); route.fulfill(json={"id": "OCR_" + mc.group(1)}); return True
+        if m == "GET" and "/files/OCR_" in u and "/export" in u:
+            route.fulfill(body=text.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"}); return True
+    docs = [doc(1, text="Stdtwrke Dsbrg", status="todo"), doc(2, sender="", subject="", letterDate="", text="xx", status="neu"), doc(3, ocrSrc="google", text="gut")]
+    dr = FakeDrive(FOLDERS, extra); b, pg, errs = run(p, dr, docs)
+    pg.evaluate("window.confirm=()=>true")
+    pg.click("#btnSettings, [data-act=settings]") if pg.locator("#btnSettings, [data-act=settings]").count() else pg.evaluate("openSettings()")
+    pg.wait_for_timeout(500); pg.evaluate("document.querySelector('details')&&(document.querySelector('details').open=true)")
+    pg.click("[data-act=reread]"); pg.wait_for_timeout(3500)
+    check(sorted(copies) == ["D1", "D2"], "nur Briefe ohne Google-Text neu gelesen: " + str(copies))
+    d1 = pg.evaluate("S.docs.find(d=>d.id==='d1')"); d2 = pg.evaluate("S.docs.find(d=>d.id==='d2')")
+    check(d1["text"].startswith("Stadtwerke") and d1["ocrSrc"] == "google", "Text ersetzt")
+    check(d1["sender"] == "Absender 1" and d1["subject"] == "Betreff 1", "ausgefüllte Felder bleiben")
+    check(d2["sender"] != "" and d2["letterDate"] == "2026-11-12", "leere Felder ergänzt: " + repr((d2["sender"], d2["letterDate"])))
+    check(d2["deadline"] == "2026-12-15" and d2["status"] == "todo", "Frist ergänzt, Status zu erledigen")
+    check(dr.files.get("OCR_D1", {}).get("trashed") is True, "Kopien im Papierkorb")
+    check("2 Briefe neu gelesen" in pg.inner_text("#toast"), "Ergebnis-Hinweis: " + pg.inner_text("#toast"))
+    copies.clear(); pg.evaluate("rereadAll()"); pg.wait_for_timeout(500)
+    check(not copies and "schon neu gelesen" in pg.inner_text("#toast"), "zweiter Lauf: nichts mehr zu tun")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()

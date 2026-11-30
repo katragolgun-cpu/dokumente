@@ -91,7 +91,7 @@ async function runOcr(input){
   try{text=await readText(input)}catch(e){if(S.edit===E){E.ocrBusy=false;setStatus("Texterkennung nicht verfügbar (offline?). Bitte Felder selbst ausfüllen.",true)}return}
   if(S.edit!==E)return;
   E.ocrBusy=false;
-  readForm();E.doc.text=text.trim();
+  readForm();E.doc.text=text.trim();if(input.ocrSrc)E.doc.ocrSrc=input.ocrSrc;
   const p=Letter.parseLetter(text,parseCtx());applyParsed(p,false);
   const got=[p.sender&&"Absender",p.subject&&"Betreff",p.date&&"Datum",p.deadline&&"Frist",p.ref&&"Aktenzeichen",p.amount!=null&&"Betrag"].filter(Boolean);
   drawEditor();

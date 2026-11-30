@@ -31,7 +31,7 @@ function openSettings(){
       <h3 style="margin-top:14px">Sicherung als Datei</h3>
       <p class="status" style="margin:0">Zusätzlich zur täglichen Sicherung in Drive. Enthält alle Angaben und den erkannten Text, ohne PDFs.${s.lastBackup?` Letzte: ${dfmt(s.lastBackup.slice(0,10))}.`:""}</p>
       <div class="btnrow"><button type="button" class="btn" data-act="backup">Sicherung erstellen</button><button type="button" class="btn" data-act="restore">Sicherung einspielen</button></div>
-      ${s.driveLinked?`<h3 style="margin-top:14px">Werkzeuge</h3><div class="btnrow"><button type="button" class="btn" data-act="resort">Umsortier-Liste prüfen</button><button type="button" class="btn danger" data-act="unlink">Drive trennen</button></div>`:""}
+      ${s.driveLinked?`<h3 style="margin-top:14px">Werkzeuge</h3><div class="btnrow"><button type="button" class="btn" data-act="resort">Umsortier-Liste prüfen</button><button type="button" class="btn" data-act="reread">Text aller Briefe neu lesen</button><button type="button" class="btn danger" data-act="unlink">Drive trennen</button></div>`:""}
     </details></div>
   `,`<button type="button" class="btn" data-act="close">Abbrechen</button><button type="button" class="btn primary" data-act="save">Speichern</button>`);
   updateChip();
@@ -43,6 +43,7 @@ function openSettings(){
       case "unlink":if(!confirm("Drive wirklich trennen? Die App gleicht dann nichts mehr ab."))return;S.settings.driveLinked=false;G.token=null;try{localStorage.removeItem("gtok")}catch{};await dbPut("meta",{key:"settings",...S.settings});closeSheet();render();updateChip();return toast("Drive getrennt. Die Dateien bleiben in Drive.");
       case "sync":if(!tokenValid()){closeSheet();return connectDrive(true)}await syncNow();if(S.edit?.mode==="settings")openSettings();return;
       case "resort":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();G.resortAsked=false;await checkResort();if(!S.edit)toast("Keine Umsortier-Liste gefunden");return;
+      case "reread":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();return rereadAll();
       case "calon":collectSettings();S.settings.calOn=true;await saveSettings();closeSheet();return connectDrive(false);
       case "caloff":collectSettings();S.settings.calOn=false;await saveSettings();return openSettings();
       case "backup":return makeBackup();

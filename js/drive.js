@@ -335,6 +335,35 @@ async function driveOcr(id){
   try{return (await (await gfetch(`${API}/${c.id}/export?mimeType=text/plain`)).text()).replace(/^\ufeff/,"")}
   finally{gfetch(`${API}/${c.id}?fields=id`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})}).catch(()=>glog("Kopie der Texterkennung nicht entfernt"))}
 }
+// Altbestand: Text aller Briefe einmal von Google neu lesen; nur leere Felder ergänzen, Korrekturen bleiben
+async function rereadAll(){
+  if(G.reread)return;
+  const list=live().filter(d=>d.driveId&&d.ocrSrc!=="google");
+  if(!list.length)return toast("Alle Briefe sind schon neu gelesen.");
+  if(!confirm(`${nBriefe(list.length)} neu lesen? Der Text wird ersetzt, leere Felder werden ergänzt. Das dauert einige Sekunden je Brief.`))return;
+  G.reread=true;let n=0,filled=0,fail=0,stop=false;
+  for(const [i,x] of list.entries()){
+    if(!tokenValid()){stop=true;break}
+    importStatus(`Text wird neu gelesen … ${i+1} von ${list.length}`);
+    let t;try{t=(await driveOcr(x.driveId)).trim()}catch(e){if(e.code==="auth"){stop=true;break}glog("Neu lesen fehlgeschlagen: "+(x.name||x.id));fail++;continue}
+    const d=live().find(y=>y.id===x.id);if(!d)continue;
+    if(t.replace(/\s/g,"").length<40){fail++;continue}
+    const p=Letter.parseLetter(t,parseCtx()),before=JSON.stringify(d),set=(k,v)=>{if(v!=null&&v!==""&&!d[k])d[k]=v};
+    set("letterDate",p.date);set("sender",p.sender);set("subject",p.subject);
+    if(p.ref&&!d.ref){d.ref=p.ref.value;d.refLabel=p.ref.label}
+    if(p.amount!=null&&d.amount==null)d.amount=p.amount;
+    if(p.deadline&&!d.deadline){d.deadline=p.deadline;d.deadlineKind=p.deadlineKind}
+    if(!(d.tags||[]).length&&p.tags?.length)d.tags=[...p.tags];
+    set("summary",p.summary);
+    if(d.deadline&&d.status==="neu")d.status="todo";
+    if(JSON.stringify(d)!==before)filled++;
+    d.text=t;d.ocrSrc="google";d.updatedAt=new Date().toISOString();await dbPut("docs",d);n++;
+    if(n%10===0)scheduleSync();
+  }
+  G.reread=false;importStatus("");render();scheduleSync();
+  const msg=`${nBriefe(n)} neu gelesen${filled?`, bei ${filled} Angaben ergänzt`:""}${fail?`, ${fail} fehlgeschlagen`:""}.`;glog(msg);
+  toast(stop?msg+" Abgebrochen (Anmeldung). Später erneut starten.":msg);
+}
 async function takeInbox(f){
   try{await refreshCats()}catch(e){if(e.code==="auth"){closeSheet();return connectDrive(true)}}
   chooseCategory("Art des Briefes?",async c=>{
