@@ -252,6 +252,12 @@ async function finishScanPdf(){
 }
 // Texterkennung für Scan-Ergebnis (Bilder sind schon aufbereitet) oder Datei
 async function readText(input){
+  // Scan aus dem Drive-Eingang: Text zuerst von Google lesen lassen, bei Fehler oder zu wenig Text auf dem Handy
+  if(input.driveId&&tokenValid()){
+    const msg=t=>{if(S.edit)S.edit.ocrMsg=t;setStatus(t)};
+    try{msg("Text wird von Google gelesen …");const t=await driveOcr(input.driveId);if(t.replace(/\s/g,"").length>=40)return t;glog("Google-Texterkennung: zu wenig Text")}
+    catch(e){glog("Google-Texterkennung fehlgeschlagen: "+(e.message||e))}
+    msg("Texterkennung auf dem Handy …")}
   if(input.images){await ensureTess();let t="";for(const im of input.images)t+=(await ocrBest(im))+"\n";return t}
   return docText(input.file||input);
 }

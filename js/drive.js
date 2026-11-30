@@ -327,12 +327,20 @@ async function openInbox(){
     catch(e){if(e.code==="auth"){closeSheet();return connectDrive(true)}if(S.edit?.mode==="inbox")draw("Eingang konnte nicht gelesen werden. Bitte später noch einmal versuchen.",true)}};
   load();
 }
+// Texterkennung durch Google Drive: Kopie als Google-Dokument (Drive liest den Text dabei), Text holen, Kopie in den Papierkorb
+async function driveOcr(id){
+  const app=S.settings.driveAppId;
+  const c=await (await gfetch(`${API}/${id}/copy?fields=id&ocrLanguage=de`,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({name:"_Texterkennung (wird entfernt)",mimeType:"application/vnd.google-apps.document",...(app?{parents:[app]}:{})})})).json();
+  try{return (await (await gfetch(`${API}/${c.id}/export?mimeType=text/plain`)).text()).replace(/^\ufeff/,"")}
+  finally{gfetch(`${API}/${c.id}?fields=id`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})}).catch(()=>glog("Kopie der Texterkennung nicht entfernt"))}
+}
 async function takeInbox(f){
   try{await refreshCats()}catch(e){if(e.code==="auth"){closeSheet();return connectDrive(true)}}
   chooseCategory("Art des Briefes?",async c=>{
     setStatus("Scan wird geladen …");
     try{const blob=await (await gfetch(`${API}/${f.id}?alt=media`)).blob();
-      closeSheet();openNew({file:new File([blob],f.name,{type:"application/pdf"})},{category:c,inbox:f});}
+      closeSheet();openNew({file:new File([blob],f.name,{type:"application/pdf"}),driveId:f.id},{category:c,inbox:f});}
     catch(e){if(e.code==="auth"){closeSheet();return connectDrive(true)}
       setStatus(e.code==="gone"?"Der Scan ist nicht mehr im Eingang.":"Scan konnte nicht geladen werden.",true);
       $("#scrim")?.querySelectorAll("button").forEach(x=>x.disabled=false);

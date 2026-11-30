@@ -8,7 +8,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 
 ## Rahmen (nicht verletzen)
 - Budget 0 €. Kein eigener Server, kein Build-Schritt, kein npm.
-- Keine Briefdaten an Dritte, keine externe KI. OCR und Auswertung laufen auf dem Handy.
+- Keine Briefdaten an Dritte, keine externe KI. Auswertung läuft auf dem Handy. Texterkennung: Scans aus dem Drive-Eingang liest Google Drive selbst (`driveOcr`: Kopie als Google-Dokument mit `ocrLanguage=de`, Text exportieren, Kopie in den Papierkorb; seit v34). Ausweichlösung und PDFs vom Handy: tesseract.js auf dem Handy.
 - Externe Bibliotheken nur über `cdn.jsdelivr.net` (tesseract.js, pdfjs-dist, pdf-lib); der Service Worker cacht sie.
 - Löschen nur in den Drive-Papierkorb, nie endgültig.
 

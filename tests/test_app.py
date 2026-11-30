@@ -426,10 +426,32 @@ def test_expressive(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_google_texterkennung(p):
+    print("Texterkennung über Google Drive")
+    scan = {"id": "SCAN", "name": "Scan 1.pdf", "parents": ["INB"], "mimeType": "application/pdf", "content": b"%PDF-1.4\n%%EOF", "createdTime": "2026-11-19T10:00:00Z", "size": "1000"}
+    text = "\ufeffStadtwerke Duisburg AG\nPostfach 1\n47051 Duisburg\n\nDuisburg, 12.11.2026\n\nJahresabrechnung Strom\n\nSehr geehrter Herr Muster,\nbitte zahlen Sie 84,20 EUR bis zum 15.12.2026.\n"
+    seen = {}
+    def extra(route, m, u, uq):
+        if m == "POST" and "/files/SCAN/copy" in u:
+            seen["copy"] = json.loads(route.request.post_data or "{}"); seen["lang"] = "ocrLanguage=de" in u
+            route.fulfill(json={"id": "OCR1"}); return True
+        if m == "GET" and "/files/OCR1/export" in u:
+            route.fulfill(body=text.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"}); return True
+    dr = FakeDrive(FOLDERS + [scan], extra); b, pg, errs = run(p, dr, [])
+    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(500)
+    pg.click("[data-act=pick][data-c='Steuern']"); pg.wait_for_timeout(2500)
+    check(seen.get("copy", {}).get("mimeType") == "application/vnd.google-apps.document" and seen.get("lang"), "Kopie als Google-Dokument mit Deutsch")
+    check(seen.get("copy", {}).get("parents") == ["APP"], "Kopie liegt in _App-Daten")
+    check(pg.evaluate("S.edit?.doc?.text||''").startswith("Stadtwerke Duisburg"), "Text von Google übernommen")
+    check(pg.evaluate("$('#f_sender')?.value||''") != "", "Absender aus Google-Text erkannt")
+    check(dr.files.get("OCR1", {}).get("trashed") is True, "Kopie im Papierkorb")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()
