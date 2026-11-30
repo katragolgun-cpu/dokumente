@@ -477,10 +477,31 @@ def test_alle_neu_lesen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_text_ansicht(p):
+    print("Großansicht: Text-Ansicht statt Überlagerung")
+    docs = [doc(1, text="Stadtwerke Duisburg\nJahresabrechnung Strom", ocrSrc="google"), doc(2, text="Stdtwrke"), doc(3, text="")]
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, docs)
+    pg.evaluate("window._copied=null;copyText=t=>{window._copied=t}")
+    pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d1')})"); pg.wait_for_timeout(500)
+    check(pg.inner_text("#vTextBtn") == "Text", "Knopf heißt Text")
+    pg.click("#vTextBtn"); pg.wait_for_timeout(200)
+    check(pg.is_visible(".vtxt") and "Jahresabrechnung" in pg.inner_text(".vtxt") and not pg.is_visible("#vPages"), "Text statt Bild")
+    check(pg.locator(".vhint").count() == 0 and pg.inner_text("#vTextBtn") == "Bild", "kein Hinweis bei Google-Text, Knopf Bild")
+    pg.click("[data-v=in]"); pg.wait_for_timeout(100)
+    check(pg.evaluate("$('.vtxt').style.fontSize") == "24px", "Schrift größer mit +")
+    pg.click("[data-v=copy]"); check(pg.evaluate("window._copied") == "Stadtwerke Duisburg\nJahresabrechnung Strom", "Alles kopieren")
+    pg.click("#vTextBtn"); pg.wait_for_timeout(100); check(pg.is_visible("#vPages") and not pg.is_visible("#vText"), "zurück zum Bild")
+    pg.evaluate("closeViewer()"); pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d2')})"); pg.wait_for_timeout(300); pg.click("#vTextBtn")
+    check(pg.locator(".vhint").count() == 1, "Hinweis bei Handy-Text")
+    pg.evaluate("closeViewer()"); pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d3')})"); pg.wait_for_timeout(300); pg.click("#vTextBtn")
+    check("Noch kein Text erkannt" in pg.inner_text("#vText"), "ohne Text: Hinweis")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_text_ansicht]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()
