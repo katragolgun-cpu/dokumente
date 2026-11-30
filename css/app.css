@@ -333,3 +333,9 @@ details summary{cursor:pointer}
 .wavy .track{stroke:var(--primary-container)}
 .wavy .wave{animation:wv 1s linear infinite}
 @keyframes wv{to{transform:translateX(-20px)}}
+/* Geordneter erkannter Text (v37) */
+.rtext{margin-top:8px}
+.rtx{white-space:pre-wrap;font-size:13px;line-height:1.45;color:var(--on-surface-variant,#444);user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.tpart{margin-top:10px}.tpart>summary h3{display:inline;font-size:13px}
+#viewerHost .tpart{margin-top:16px;border-top:1px solid #e2e2e2;padding-top:10px}
+#viewerHost .tpart .vtxt{color:#444;margin-top:6px}

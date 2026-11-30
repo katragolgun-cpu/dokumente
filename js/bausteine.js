@@ -114,6 +114,39 @@ function viewerZoom(z,keepCenter=true){
   V.zoom=z;applyZoom();
   if(keepCenter){sc.scrollLeft=cx*sc.scrollWidth-sc.clientWidth/2;sc.scrollTop=cy*sc.scrollHeight-sc.clientHeight/2}
 }
+// Erkannten Text für die Anzeige ordnen: aufräumen und in Briefkopf / Brief / Fußzeile teilen (gespeicherter Text bleibt roh)
+function tidyText(t){
+  const L=String(t||"").replace(/\r/g,"").split("\n").map(l=>l.replace(/[\t  ]+/g," ").trim()
+    .replace(/([a-zäöüß])- (?!(?:und|oder|bzw|sowie|bis)\b)([a-zäöüß])/g,"$1$2"));
+  const amt=/^-?\d[\d.]*,\d{2} ?(EUR|€)?$/,out=[];
+  for(const l of L){
+    const n=out.length,prev=n?out[n-1]:"";
+    if(!l){if(n&&prev!=="")out.push("");continue}
+    if(prev){
+      if(amt.test(l)&&prev.endsWith(l))continue; // Betrag doppelt (Tabelle)
+      if(/[a-zäöüß]-$/.test(prev)&&/^[a-zäöüß]/.test(l)){out[n-1]=prev.slice(0,-1)+l;continue} // Trennstrich am Zeilenende
+      if(/^[^:]{1,40}:$/.test(prev)&&l.length<=80&&!/:$/.test(l)){out[n-1]=prev+" "+l;continue} // „Aktenzeichen:“ + Wert
+      if(amt.test(l)&&/[A-Za-zÄÖÜäöüß]/.test(prev)&&!/\d,\d{2}/.test(prev)&&prev.length<=60){out[n-1]=prev+"  "+l;continue} // Bezeichnung + Betrag
+      if(prev.length>=45&&!/[.!?:;]$/.test(prev)&&/^[a-zäöüß]/.test(l)){out[n-1]=prev+" "+l;continue} // Satz läuft weiter
+    }
+    out.push(l);
+  }
+  while(out.length&&out[out.length-1]==="")out.pop();
+  const a=out.findIndex(l=>/^(Sehr geehrte|Guten Tag|Hallo|Liebe[r]? )/.test(l));
+  if(a<0)return {all:out.join("\n")};
+  let e=out.findIndex((l,i)=>i>a&&/^(Mit freundlichen Grüßen|Mit freundlichem Gruß|Freundliche Grüße|Viele Grüße|Beste Grüße|Herzliche Grüße|Hochachtungsvoll)/i.test(l));
+  if(e<0)e=out.length-1;else{let k=e+1;while(k<out.length&&!out[k])k++;if(k<out.length&&out[k].length<=60)e=k}
+  const j=x=>x.join("\n").replace(/^\n+|\n+$/g,"");
+  return {head:j(out.slice(0,a)),body:j(out.slice(a,e+1)),foot:j(out.slice(e+1))};
+}
+function tidyJoin(r){return r.all??[r.head,r.body,r.foot].filter(Boolean).join("\n\n")}
+// Geordneter Text als HTML: Brief offen, Briefkopf und Fußzeile zum Aufklappen
+function tidyHtml(t,cls){
+  const r=tidyText(t),box=x=>`<div class="${cls}">${esc(x)}</div>`;
+  if(r.all!==undefined)return box(r.all);
+  const part=(title,x)=>x?`<details class="tpart"><summary><h3>${title}</h3></summary>${box(x)}</details>`:"";
+  return box(r.body)+part("Briefkopf und Angaben",r.head)+part("Fußzeile",r.foot);
+}
 // Text-Ansicht: gespeicherten erkannten Text statt des Bildes zeigen (markierbar, kopierbar); keine neue Texterkennung
 function viewerDoc(){return V.doc||S.edit?.doc||null}
 function viewerText(){
@@ -121,7 +154,7 @@ function viewerText(){
   V.textOn=!V.textOn;box.hidden=V.textOn;tx.hidden=!V.textOn;if(btn)btn.textContent=V.textOn?"Bild":"Text";
   if(V.textOn){const d=viewerDoc(),t=(d?.text||"").trim();
     tx.innerHTML=t?`${d.ocrSrc!=="google"?`<p class="vhint">Text von der Handy-Erkennung. Besser: Einstellungen → Text aller Briefe neu lesen.</p>`:""}
-      <div class="vtxt">${esc(t)}</div><div class="btnrow"><button type="button" class="btn" data-v="copy">Alles kopieren</button></div>`
+      ${tidyHtml(t,"vtxt")}<div class="btnrow"><button type="button" class="btn" data-v="copy">Alles kopieren</button></div>`
       :`<div class="vmsg">Noch kein Text erkannt.</div>`;
     $("#vScroll").scrollTop=0}
   applyZoom();
@@ -129,7 +162,7 @@ function viewerText(){
 function applyZoom(){
   const sc=$("#vScroll");if(!sc)return;const w=sc.clientWidth-20;
   sc.querySelectorAll(".vpages img").forEach(im=>im.style.width=Math.round(w*V.zoom)+"px");
-  const tt=sc.querySelector(".vtxt");if(tt)tt.style.fontSize=Math.round(16*Math.min(V.zoom,2.5))+"px";
+  sc.querySelectorAll(".vtxt").forEach(tt=>tt.style.fontSize=Math.round(16*Math.min(V.zoom,2.5))+"px");
   const pc=$("#vPct");if(pc)pc.textContent=Math.round(V.zoom*100)+" %";
 }
 async function openViewer(src){
@@ -144,7 +177,7 @@ async function openViewer(src){
   host.querySelector(".vbar").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;
     if(b.dataset.v==="close")return closeViewer();if(b.dataset.v==="text")return viewerText();if(b.dataset.v==="in")return viewerZoom(V.zoom+0.5);if(b.dataset.v==="out")return viewerZoom(V.zoom-0.5)});
   // Doppeltippen: Stelle vergrößern bzw. zurück auf ganze Breite
-  $("#vText").addEventListener("click",e=>{if(e.target.closest("[data-v=copy]"))copyText((viewerDoc()?.text||"").trim())});
+  $("#vText").addEventListener("click",e=>{if(e.target.closest("[data-v=copy]"))copyText(tidyJoin(tidyText(viewerDoc()?.text||"")))});
   $("#vScroll").addEventListener("dblclick",e=>{const img=e.target.closest("img");if(!img)return;
     const sc=$("#vScroll"),r=img.getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height,top=img.offsetTop;
     const z=V.zoom>1?1:2.5;V.zoom=z;applyZoom();

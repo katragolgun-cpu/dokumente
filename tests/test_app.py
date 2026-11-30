@@ -498,10 +498,33 @@ def test_text_ansicht(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_text_ordnen(p):
+    print("Erkannten Text für die Anzeige ordnen")
+    raw = ("Musterwerke GmbH\nAktenzeichen:\nAZ-123\nTelefon\n0123 456\n\n\nSehr geehrter Herr Beispiel,\n"
+           "wir haben Ihre Unterlagen erhalten und werden diese in den nächsten\nTagen prüfen. Bitte haben Sie noch etwas Geduld mit der Bearbeitung.\n"
+           "Straßenreinigung\n\t1.857,84 EUR\n\t1.857,84 EUR\nMit freundlichen Grüßen\nIhre Musterwerke\nBankverbindung: Musterbank\n")
+    docs = [doc(1, text=raw, ocrSrc="google"), doc(2, text="Nur eine Zeile\nohne Anrede")]
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, docs)
+    r = pg.evaluate("tidyText(S.docs.find(d=>d.id==='d1').text)")
+    check(r["body"].startswith("Sehr geehrter") and r["body"].rstrip().endswith("Ihre Musterwerke"), "Brief von Anrede bis Gruß")
+    check("Aktenzeichen: AZ-123" in r["head"], "Feld mit Doppelpunkt in einer Zeile")
+    check("Straßenreinigung  1.857,84 EUR" in r["body"] and r["body"].count("1.857,84") == 1, "Betrag neben Bezeichnung, nicht doppelt")
+    check("Bankverbindung" in r["foot"], "Fußzeile getrennt")
+    check(pg.evaluate("tidyText('Nur eine Zeile\\nohne Anrede').all") == "Nur eine Zeile\nohne Anrede", "ohne Anrede: ganzer Text")
+    pg.evaluate("window._copied=null;copyText=t=>{window._copied=t}")
+    pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d1')})"); pg.wait_for_timeout(400); pg.click("#vTextBtn"); pg.wait_for_timeout(200)
+    check(pg.inner_text("#vText .vtxt").startswith("Sehr geehrter") and pg.locator("#vText details.tpart").count() == 2, "Text-Ansicht: Brief oben, Kopf und Fußzeile aufklappbar")
+    pg.click("[data-v=copy]"); c = pg.evaluate("window._copied") or ""
+    check(c.startswith("Musterwerke GmbH") and "Bankverbindung" in c, "Kopieren in ursprünglicher Reihenfolge")
+    pg.evaluate("closeViewer()"); pg.click(".card[data-id=d1]"); pg.wait_for_timeout(700)
+    check(pg.locator(".rtext .rtx").count() >= 1, "Erkannter Text in der Brief-Ansicht geordnet")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_text_ansicht]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_text_ansicht, test_text_ordnen]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()
