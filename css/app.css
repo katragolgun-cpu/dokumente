@@ -342,3 +342,11 @@ details summary{cursor:pointer}
 .vglist .vgme{padding:10px 16px;border-radius:12px;background:var(--primary-container,#d8e2ff);font-size:15px}
 .vglist .vgme small{display:block;color:var(--on-surface-variant);font-size:13px}
 .vglist .btn.catbtn{text-align:left;justify-content:flex-start;height:auto;padding:10px 16px}
+.vgbox summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;font-size:15px;font-weight:500;color:var(--primary)}
+.vgbox summary::-webkit-details-marker{display:none}
+.vgbox summary svg{width:20px;height:20px;flex:none}
+.vgbox summary .vgt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgbox summary .c{color:var(--on-surface-variant);font-size:13px;font-weight:400}
+.vgbox[open] .vglist{margin-top:12px}
+.vgb{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:500;color:var(--primary);background:var(--primary-container,#d8e2ff);border-radius:8px;padding:2px 7px}
+.vgb svg{width:13px;height:13px}

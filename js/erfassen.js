@@ -170,10 +170,11 @@ async function openView(id){
   sheet(d.sender||"Dokument",`
     <div class="sec hero"><div class="snd">${esc(d.sender||"")}</div><div class="sbj">${esc(d.subject||"Ohne Betreff")}</div>
       ${(d.tags||[]).length?`<div class="btnrow" style="gap:6px">${d.tags.map(t=>`<button type="button" class="tag" style="border:0" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`:""}</div>
+    ${d.vg?vgSection(d):""}
     <div class="sec"><h3>Status</h3><div class="seg">${Object.entries(STATUS).map(([k,l])=>`<button type="button" class="${k}" data-act="st" data-s="${k}" aria-pressed="${d.status===k}">${l}</button>`).join("")}</div></div>
     ${d.summary?`<div class="sec"><h3>Kurzinfo</h3><div class="summary">${esc(d.summary)}</div></div>`:""}
     <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Betrag"||k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
-    ${vgSection(d)}
+    ${d.vg?"":vgSection(d)}
     ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a class="btn link" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
     ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument öffnen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
     ${d.text?`<div class="sec"><details><summary class="status">Erkannter Text</summary><div class="rtext">${tidyHtml(d.text,"rtx")}</div><div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="copytext">Text kopieren</button></div></details></div>`:""}
@@ -289,10 +290,10 @@ const vgLine=x=>esc([dfmt(x.letterDate),x.sender,x.subject].filter(Boolean).join
 function vgSection(d){
   if(!d.vg)return `<div class="sec"><div class="btnrow"><button type="button" class="btn" data-act="vglink">Mit anderem Brief verknüpfen</button></div></div>`;
   const all=live().filter(x=>x.vg===d.vg).sort((a,b)=>docDate(a).localeCompare(docDate(b)));
-  return `<div class="sec"><h3>Vorgang: ${esc(d.vgName||"Vorgang")}</h3><div class="optlist vglist">${all.map(x=>x.id===d.id
+  return `<div class="sec"><details class="vgbox"><summary>${ICON_LINK}<span class="vgt">${esc(d.vgName||"Vorgang")}</span><span class="c">${all.length} Briefe</span></summary><div class="optlist vglist">${all.map(x=>x.id===d.id
       ?`<div class="vgme">${vgLine(x)}<small>dieser Brief</small></div>`
       :`<button type="button" class="btn catbtn" data-act="vgopen" data-id="${x.id}">${vgLine(x)}</button>`).join("")}</div>
-    <div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="vglink">Brief hinzufügen</button><button type="button" class="btn link" data-act="vgren">Umbenennen</button><button type="button" class="btn link" data-act="vgfree" data-vg="${esc(d.vg)}">Lösen</button></div></div>`;
+    <div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="vglink">Brief hinzufügen</button><button type="button" class="btn link" data-act="vgren">Umbenennen</button><button type="button" class="btn link" data-act="vgfree" data-vg="${esc(d.vg)}">Lösen</button></div></details></div>`;
 }
 // Auswahl: bestehender Vorgang, anderer Brief (Suche) oder neuer Vorgang
 function chooseVorgang(title,{exclude,letters,defName},onPick){

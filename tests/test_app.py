@@ -514,8 +514,12 @@ def test_vorgang(p):
     pg.click("[data-act=pickdoc][data-id=d2]"); pg.wait_for_timeout(500)
     vg = pg.evaluate("[S.docs.find(d=>d.id==='d1').vg,S.docs.find(d=>d.id==='d2').vg,S.docs.find(d=>d.id==='d1').vgName]")
     check(vg[0] and vg[0] == vg[1] and vg[2] == "Absender 2 Betreff 2", "beide im selben Vorgang: " + repr(vg))
+    check(pg.is_visible(".vgbox summary") and not pg.is_visible(".vglist"), "Vorgang oben, zugeklappt")
+    pg.click(".vgbox summary"); pg.wait_for_timeout(100)
     check(pg.locator(".vglist [data-act=vgopen]").count() == 1 and pg.locator(".vglist .vgme").count() == 1, "Ansicht zeigt den anderen Brief")
-    pg.evaluate("closeSheet()")
+    check(pg.evaluate("[...document.querySelectorAll('#scrim .sec')].findIndex(e=>e.querySelector('.vgbox'))") < pg.evaluate("[...document.querySelectorAll('#scrim .sec')].findIndex(e=>e.querySelector('.seg'))"), "Vorgang vor dem Status")
+    pg.evaluate("closeSheet()"); pg.wait_for_timeout(200)
+    check(pg.locator(".card[data-id=d1] .vgb").count() == 1 and pg.locator(".card[data-id=d3] .vgb").count() == 0, "Karte zeigt Verknüpfung")
     # Mehrfachauswahl: d3 in den bestehenden Vorgang
     pg.evaluate("startSel('d3')"); pg.wait_for_timeout(200); pg.click("[data-sel=link]"); pg.wait_for_timeout(300)
     check(pg.locator("[data-act=pickdoc]").count() == 0, "Mehrfachauswahl: nur Vorgänge zur Auswahl")
@@ -533,7 +537,7 @@ def test_vorgang(p):
     ap = dr.files["D2"].get("appProperties", {})
     check(ap.get("vg") == vg[0] and ap.get("vgn") == "Absender 2 Betreff 2", "Vorgang als App-Feld in Drive")
     # Lösen
-    pg.click(".card[data-id=d3]"); pg.wait_for_timeout(600); pg.click("[data-act=vgfree]"); pg.wait_for_timeout(400)
+    pg.click(".card[data-id=d3]"); pg.wait_for_timeout(600); pg.click(".vgbox summary"); pg.click("[data-act=vgfree]"); pg.wait_for_timeout(400)
     check(pg.evaluate("S.docs.find(d=>d.id==='d3').vg") == "", "Brief gelöst")
     pg.evaluate("closeSheet()")
     # Vorschlag beim Verarbeiten: gleiches Aktenzeichen

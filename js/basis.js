@@ -89,6 +89,7 @@ function dueInfo(d){
   const n=days(today(),d.deadline);
   return {n,text:n<0?`seit ${-n} Tag${n===-1?"":"en"} abgelaufen`:n===0?"heute":n===1?"morgen":`in ${n} Tagen`,over:n<0,soon:n<=S.settings.soonDays};
 }
+const ICON_LINK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
 const ICON_DOC=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>`;
 const thumbCache=new Map();
 async function thumbUrl(d){
@@ -149,13 +150,14 @@ function cardHtml(d){
       <span class="body">
         <span class="r1"><span class="snd">${esc(d.sender||"Unbekannter Absender")}</span><span class="dt">${dfmt(docDate(d))}</span></span>
         <span class="sbj">${esc(d.subject||"Ohne Betreff")}</span>
-        <span class="meta">${showCat?`<span class="cat">${esc(d.category)}</span>`:""}<span class="vh">Status: ${STATUS[d.status]||"Neu"}.</span>${i?`<span class="stamp ${i.over||i.n<=3?"s-bad":"s-todo"}">${esc(d.deadlineKind||"Frist")} ${i.text}</span>`:""}${(d.tags||[]).slice(0,i?0:2).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</span>
+        <span class="meta">${showCat?`<span class="cat">${esc(d.category)}</span>`:""}<span class="vh">Status: ${STATUS[d.status]||"Neu"}.</span>${i?`<span class="stamp ${i.over||i.n<=3?"s-bad":"s-todo"}">${esc(d.deadlineKind||"Frist")} ${i.text}</span>`:""}${d.vg&&S.group!=="vorgang"&&(S.vgN?.get(d.vg)||0)>1?`<span class="vgb">${ICON_LINK}${S.vgN.get(d.vg)}<span class="vh"> verknüpft</span></span>`:""}${(d.tags||[]).slice(0,i?0:2).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</span>
         ${sn?`<span class="hit">${sn}</span>`:""}
       </span></button>`;
 }
 function render(){
   if(!S.loaded)return;
   const all=live();
+  S.vgN=new Map();for(const d of all)if(d.vg)S.vgN.set(d.vg,(S.vgN.get(d.vg)||0)+1);
   $("#sub").textContent=all.length?`${all.length} Dokument${all.length===1?"":"e"}${S.settings.driveLinked?" · in Google Drive":""}`:"Briefe erfassen und wiederfinden";
   // Fristen
   const due=all.map(d=>({d,i:dueInfo(d)})).filter(x=>x.i&&x.i.soon).sort((a,b)=>a.d.deadline.localeCompare(b.d.deadline));
