@@ -153,8 +153,10 @@ function applyZoom(){
   const pc=$("#vPct");if(pc)pc.textContent=Math.round(V.zoom*100)+" %";
 }
 // Gespeicherten Brief in Google Drive öffnen (dort Text markierbar); ohne Drive-Datei die Großansicht der App
+function driveUrl(u){let m="";try{m=localStorage.getItem("gmail")||""}catch{}
+  return m?u+(u.includes("?")?"&":"?")+"authuser="+encodeURIComponent(m):u}
 function openDoc(d){
-  if(d.driveId&&d.url){window.open(d.url,"_blank");return}
+  if(d.driveId&&d.url){window.open(driveUrl(d.url),"_blank");return}
   return openViewer({doc:d});
 }
 async function openViewer(src){

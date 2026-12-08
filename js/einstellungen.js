@@ -40,7 +40,7 @@ function openSettings(){
     switch(b.dataset.act){
       case "close":return closeSheet();
       case "link":closeSheet();return connectDrive();
-      case "unlink":if(!confirm("Drive wirklich trennen? Die App gleicht dann nichts mehr ab."))return;S.settings.driveLinked=false;G.token=null;try{localStorage.removeItem("gtok")}catch{};await dbPut("meta",{key:"settings",...S.settings});closeSheet();render();updateChip();return toast("Drive getrennt. Die Dateien bleiben in Drive.");
+      case "unlink":if(!confirm("Drive wirklich trennen? Die App gleicht dann nichts mehr ab."))return;S.settings.driveLinked=false;G.token=null;try{localStorage.removeItem("gtok");localStorage.removeItem("gmail")}catch{};await dbPut("meta",{key:"settings",...S.settings});closeSheet();render();updateChip();return toast("Drive getrennt. Die Dateien bleiben in Drive.");
       case "sync":if(!tokenValid()){closeSheet();return connectDrive(true)}await syncNow();if(S.edit?.mode==="settings")openSettings();return;
       case "resort":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();G.resortAsked=false;await checkResort();if(!S.edit)toast("Keine Umsortier-Liste gefunden");return;
       case "reread":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();return rereadAll();

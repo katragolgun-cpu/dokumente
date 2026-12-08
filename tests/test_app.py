@@ -38,6 +38,7 @@ class FakeDrive:
         if "cdn.jsdelivr" in u: return route.abort()
         r = self.extra(route, m, u, uq)
         if r is not None: return r
+        if "/drive/v3/about" in u: return route.fulfill(json={"user": {"emailAddress": "test@example.com"}})
         if "/drive/v3/changes/startPageToken" in u: return route.fulfill(json={"startPageToken": str(len(self.log))})
         if "/drive/v3/changes?" in u:
             t = int(re.search(r"pageToken=(\d+)", u).group(1)); ids = list(dict.fromkeys(self.log[t:]))
@@ -485,8 +486,11 @@ def test_drive_oeffnen(p):
     pg.evaluate("window._opened=null;window.open=(u)=>{window._opened=u}")
     pg.click(".card[data-id=d1]"); pg.wait_for_timeout(700)
     pg.click("#viewBar [data-act=open]"); pg.wait_for_timeout(200)
-    check(pg.evaluate("window._opened") == "https://drive.google.com/file/d/F1/view", "Öffnen geht nach Drive")
+    check((pg.evaluate("window._opened") or "").startswith("https://drive.google.com/file/d/F1/view"), "Öffnen geht nach Drive")
     check(pg.locator("#viewerHost .vw").count() == 0, "keine Großansicht")
+    check(pg.evaluate("localStorage.getItem('gmail')") == "test@example.com", "Konto beim Abgleich gemerkt"); pg.click("#viewBar [data-act=open]"); pg.wait_for_timeout(200)
+    check(pg.evaluate("window._opened") == "https://drive.google.com/file/d/F1/view?authuser=test%40example.com", "mit Konto: authuser im Link")
+    pg.evaluate("localStorage.removeItem('gmail')")
     pg.evaluate("openDoc(S.docs.find(d=>d.id==='d2'))"); pg.wait_for_timeout(300)
     check(pg.locator("#viewerHost .vw").count() == 1 and pg.locator("#vTextBtn").count() == 0, "ohne Drive-Datei: Großansicht ohne Text-Knopf")
     check(not errs, "keine JavaScript-Fehler " + str(errs))

@@ -409,13 +409,19 @@ async function calSync(map){
     G.calErr=false;
   }catch(e){if(e.code==="auth")throw e;G.calErr=true;glog(e.code==="forbidden"?"Kalender: kein Zugriff – Kalender-API freigegeben und beim Verbinden erlaubt?":"Kalender nicht erreichbar")}
 }
+// Konto der App merken: Drive-Links öffnen dann ohne Kontoauswahl (authuser)
+async function driveEmail(){
+  try{if(localStorage.getItem("gmail"))return}catch{}
+  try{const r=await (await gfetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)")).json();
+    if(r.user?.emailAddress)localStorage.setItem("gmail",r.user.emailAddress)}catch{}
+}
 async function syncNow(){
   if(!S.settings.driveLinked)return;
   if(!tokenValid()){G.dirty=true;updateChip();return}
   if(G.busy){G.dirty=true;return}
   G.busy=true;G.dirty=false;G.err=null;updateChip();
   try{
-    await ensureFolders();
+    await ensureFolders();driveEmail();
     // Umbau Schritt 4: nur lesen, was sich in Drive geändert hat; einmal am Tag vollständig
     let ch=null,startTok=null;
     if(hasDriveFull()){try{ch=await readChanges()}catch(e){if(e.code==="auth")throw e;ch=null;glog("Änderungsliste nicht lesbar, vollständiger Abgleich")}
