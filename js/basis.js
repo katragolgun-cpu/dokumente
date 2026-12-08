@@ -64,7 +64,7 @@ const docDate=d=>d.letterDate||(d.createdAt||"").slice(0,10)||today();
 const live=()=>S.docs.filter(d=>!S.deleted[d.id]);
 
 /* ================= Suche (Volltext) ================= */
-function hay(d){return fold([d.sender,d.subject,d.category,(d.tags||[]).join(" "),d.summary,d.refLabel,d.ref,d.note,dfmt(d.letterDate),d.letterDate,d.deadline&&dfmt(d.deadline),d.amount!=null?String(d.amount).replace(".",","):"",d.text].join(" \n "))}
+function hay(d){return fold([d.sender,d.subject,d.category,d.vgName,(d.tags||[]).join(" "),d.summary,d.refLabel,d.ref,d.note,dfmt(d.letterDate),d.letterDate,d.deadline&&dfmt(d.deadline),d.amount!=null?String(d.amount).replace(".",","):"",d.text].join(" \n "))}
 function matchQ(d,q){
   const words=fold(q).split(/\s+/).filter(Boolean);if(!words.length)return true;
   const h=hay(d),hc=h.replace(/[^a-z0-9]/g,"");
@@ -96,7 +96,7 @@ async function thumbUrl(d){
   const f=await dbGet("files",d.thumbId).catch(()=>null);if(!f)return null;const u=URL.createObjectURL(f.blob);thumbCache.set(d.thumbId,u);return u;
 }
 /* ================= Gruppierung ================= */
-const GROUPS=[["keine","Keine"],["kategorie","Kategorie"],["absender","Absender"],["jahr","Jahr"],["status","Status"]];
+const GROUPS=[["keine","Keine"],["kategorie","Kategorie"],["absender","Absender"],["jahr","Jahr"],["status","Status"],["vorgang","Vorgang"]];
 try{const g=JSON.parse(localStorage.getItem("grp")||"null");if(g&&GROUPS.some(x=>x[0]===g.mode)){S.group=g.mode;S.open=g.open||{}}}catch{}
 function saveGrp(){try{localStorage.setItem("grp",JSON.stringify({mode:S.group,open:S.open}))}catch{}}
 // Absender grob vereinheitlichen: Groß-/Kleinschreibung, Satzzeichen, Rechtsformen ignorieren
@@ -120,10 +120,16 @@ function groupRows(rows){
   if(m==="kategorie"){gf=d=>({key:d.category||"",name:d.category||"Ohne Kategorie"});order=(a,b)=>!a.key-!b.key||a.name.localeCompare(b.name,"de")}
   else if(m==="absender"){gf=senderGroups(rows);order=(a,b)=>!a.key-!b.key||a.name.localeCompare(b.name,"de",{sensitivity:"base"})}
   else if(m==="jahr"){gf=d=>{const y=docDate(d).slice(0,4);return {key:y,name:y}};order=(a,b)=>b.key.localeCompare(a.key)}
+  else if(m==="vorgang"){gf=d=>d.vg?{key:d.vg,name:d.vgName||"Vorgang"}:{key:"",name:"Ohne Vorgang"};
+    const last=new Map();for(const d of rows)if(d.vg&&docDate(d)>(last.get(d.vg)||""))last.set(d.vg,docDate(d));
+    order=(a,b)=>!a.key-!b.key||(last.get(b.key)||"").localeCompare(last.get(a.key)||"")}
   else if(m==="status"){const o=["neu","todo","erledigt"];gf=d=>{const k=STATUS[d.status]?d.status:"neu";return {key:k,name:STATUS[k]}};order=(a,b)=>o.indexOf(a.key)-o.indexOf(b.key)}
   const map=new Map();
   for(const d of rows){const g=gf(d);if(!map.has(g.key))map.set(g.key,{...g,docs:[]});map.get(g.key).docs.push(d)}
-  return [...map.values()].sort(order);
+  const out=[...map.values()].sort(order);
+  // Im Vorgang nach Datum aufsteigend: Brief, Antwort, Mahnung … der Reihe nach
+  if(m==="vorgang")for(const g of out)if(g.key)g.docs.sort((a,b)=>docDate(a).localeCompare(docDate(b))||(a.createdAt||"").localeCompare(b.createdAt||""));
+  return out;
 }
 const isGrpOpen=k=>!!S.q||(S.open[S.group]||[]).includes(k);
 function toggleGrp(k){const l=new Set(S.open[S.group]||[]);l.has(k)?l.delete(k):l.add(k);S.open[S.group]=[...l];saveGrp();render()}
@@ -191,6 +197,7 @@ function render(){
   }else{
     S.groups=groupRows(rows);
     for(const g of S.groups){
+      if(S.group==="vorgang"&&!g.key){html+=g.docs.map(cardHtml).join("");continue} // Briefe ohne Vorgang einzeln
       const open=isGrpOpen(g.key),allSel=!!S.sel&&g.docs.every(d=>S.sel.has(d.id));
       html+=`<button type="button" class="grp${allSel?" allsel":""}" data-grp="${esc(g.key)}" aria-expanded="${open}">${ICON_CHEV}<span class="gn">${esc(g.name)}</span><span class="c">${g.docs.length}</span></button>`;
       if(open)html+=g.docs.map(cardHtml).join("");

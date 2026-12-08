@@ -27,7 +27,10 @@ function drawEditor(){
   const sugg=knownTags().filter(t=>!(d.tags||[]).some(x=>fold(x)===fold(t))).slice(0,12);
   sheet(E.mode==="new"?"Neuer Brief":"Bearbeiten",`
     <div id="edStatus" class="status" style="margin-top:10px"></div>
-    ${E.thumbUrl?`<div class="sec"><button type="button" class="zoomable" data-act="zoom" aria-label="Brief groß anzeigen"><img class="thumb" src="${E.thumbUrl}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
+    ${E.thumbUrl?`<div class="sec"><button type="button" class="zoomable" data-act="zoom" aria-label="Brief groß anzeigen"><img class="thumb" src="${E.thumbUrl}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${E.mode!=="new"&&d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
+    ${E.vgSug?`<div class="sec vgsug"><div><b>Gleiches Aktenzeichen</b> wie ${esc([E.vgSug.sender,dfmt(E.vgSug.letterDate)].filter(Boolean).join(", "))}${E.vgSug.vg?` (Vorgang „${esc(E.vgSug.vgName)}“)`:""}.</div>
+      ${E.vgLink?`<div class="btnrow"><span class="status">Wird beim Speichern verknüpft.</span><button type="button" class="btn link" data-act="vgno">Doch nicht</button></div>`
+        :`<div class="btnrow"><button type="button" class="btn primary" data-act="vgyes">Verknüpfen</button><button type="button" class="btn link" data-act="vgno">Nein</button></div>`}</div>`:""}
     <div class="sec"><h3>Brief</h3><div class="grid2">
       ${field("Absender","f_sender",d.sender,"text","full",'list="dl_senders" autocomplete="off"')}
       ${field("Betreff","f_subject",d.subject,"text","full")}
@@ -96,6 +99,7 @@ async function runOcr(input){
   const got=[p.sender&&"Absender",p.subject&&"Betreff",p.date&&"Datum",p.deadline&&"Frist",p.ref&&"Aktenzeichen",p.amount!=null&&"Betrag"].filter(Boolean);
   drawEditor();
   setStatus(got.length?`Erkannt: ${got.join(", ")}. Bitte kurz prüfen.`:"Nichts sicher erkannt. Bitte Felder ausfüllen.");
+  if(E.mode==="new"&&!E.vgSug){const m=refMatch(E.doc);if(m){E.vgSug=m;drawEditor();setStatus(got.length?`Erkannt: ${got.join(", ")}. Bitte kurz prüfen.`:"Nichts sicher erkannt. Bitte Felder ausfüllen.")}}
   const dup=findDuplicate(E.doc);if(dup)setStatus(`Achtung: Ein ähnlicher Brief ist schon gespeichert (${dup.sender||""}, ${dfmt(dup.letterDate)}).`,true);
 }
 // Ähnlicher Brief schon vorhanden: verwerfen, trotzdem speichern oder zurück zum Formular
@@ -119,7 +123,9 @@ function findDuplicate(d){return live().find(x=>x.id!==d.id&&x.letterDate&&x.let
 async function editorClick(e){
   const b=e.target.closest("[data-act]");if(!b)return;const E=S.edit;
   switch(b.dataset.act){
-    case "zoom":return openViewer(E.mode==="new"?(E.input?.images?.length?{images:E.input.images}:{blob:E.input?.file||E.pdf}):{doc:E.doc});
+    case "zoom":return E.mode==="new"?openViewer(E.input?.images?.length?{images:E.input.images}:{blob:E.input?.file||E.pdf}):openDoc(E.doc);
+    case "vgyes":readForm();E.vgLink=true;return drawEditor();
+    case "vgno":readForm();if(E.vgLink)E.vgLink=false;else E.vgSug=null;return drawEditor();
     case "cancel":if(E.mode==="new"&&!confirm(E.inbox?"Abbrechen? Der Scan bleibt im Eingang.":"Brief verwerfen?"))return;closeSheet();return;
     case "tagdel":readForm();E.doc.tags.splice(+b.dataset.i,1);return drawEditor();
     case "tagadd":readForm();E.doc.tags.push(b.dataset.t);return drawEditor();
@@ -141,9 +147,11 @@ async function editorClick(e){
           S.inbox=S.inbox.filter(x=>x.id!==f.id);updateInboxN()}
       }
       d.updatedAt=new Date().toISOString();
+      if(E.vgLink&&E.vgSug){const o=S.docs.find(x=>x.id===E.vgSug.id);if(o){const v=o.vg?{id:o.vg,name:o.vgName}:{id:uid(),name:vgDefName(o)};
+        if(!o.vg){o.vg=v.id;o.vgName=v.name;o.updatedAt=d.updatedAt;await dbPut("docs",o)}d.vg=v.id;d.vgName=v.name}}
       await dbPut("docs",d);
       const i=S.docs.findIndex(x=>x.id===d.id);if(i>=0)S.docs[i]=d;else S.docs.push(d);
-      closeSheet();render();toast(E.mode==="new"?"Brief gespeichert":"Gespeichert");scheduleSync();
+      closeSheet();render();toast(E.mode==="new"?(d.vg&&E.vgLink?`Brief gespeichert, verknüpft mit „${d.vgName}“`:"Brief gespeichert"):"Gespeichert");scheduleSync();
       if(E.mode==="new"&&S.settings.calOn&&d.deadline&&!S.settings.driveLinked)toast("Für die Kalender-Erinnerung zuerst mit Google verbinden");
       return;
     }
@@ -165,6 +173,7 @@ async function openView(id){
     <div class="sec"><h3>Status</h3><div class="seg">${Object.entries(STATUS).map(([k,l])=>`<button type="button" class="${k}" data-act="st" data-s="${k}" aria-pressed="${d.status===k}">${l}</button>`).join("")}</div></div>
     ${d.summary?`<div class="sec"><h3>Kurzinfo</h3><div class="summary">${esc(d.summary)}</div></div>`:""}
     <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Betrag"||k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
+    ${vgSection(d)}
     ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a class="btn link" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
     ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument öffnen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
     ${d.text?`<div class="sec"><details><summary class="status">Erkannter Text</summary><div class="rtext">${tidyHtml(d.text,"rtx")}</div><div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="copytext">Text kopieren</button></div></details></div>`:""}
@@ -183,6 +192,11 @@ async function openView(id){
       case "done":{const was=d.status,to=was==="erledigt"?"todo":"erledigt";await setDocStatus(d,to);openView(d.id);
         return toast(to==="erledigt"?"Als erledigt markiert":"Wieder offen",{label:"Rückgängig",fn:async()=>{await setDocStatus(d,was);if(S.edit?.mode==="view"&&S.edit.id===d.id)openView(d.id)}})}
       case "edit":return openEdit(d);
+      case "vglink":return linkFromView(d);
+      case "vgopen":return openView(b.dataset.id);
+      case "vgfree":{if(!confirm(`Brief aus dem Vorgang „${d.vgName}“ lösen?`))return;await setVg([d],"","");const rest=live().filter(x=>x.vg&&x.vg===b.dataset.vg);
+        if(rest.length===1)await setVg(rest,"","");openView(d.id);return toast("Aus dem Vorgang gelöst")}
+      case "vgren":{const n=(prompt("Name des Vorgangs",d.vgName)||"").trim();if(!n||n===d.vgName)return;await setVg(live().filter(x=>x.vg===d.vg),d.vg,n);openView(d.id);return toast("Vorgang umbenannt")}
       case "tagsearch":closeSheet();$("#q").value=b.dataset.t;$("#qClear").hidden=false;S.q=b.dataset.t;return render();
       case "st":d.status=b.dataset.s;d.updatedAt=new Date().toISOString();await dbPut("docs",d);render();scheduleSync();return openView(d.id);
       case "del":{
@@ -236,6 +250,7 @@ $("#selBar").addEventListener("click",async e=>{
     case "all":{const allOn=S.shown.every(id=>S.sel.has(id));S.shown.forEach(id=>allOn?S.sel.delete(id):S.sel.add(id));return render()}
     case "status":return bulkStatus();
     case "cat":return bulkCategory();
+    case "link":return bulkLink();
     case "share":return bulkShare();
     case "del":{
       const list=selDocs();if(!list.length)return;
@@ -261,6 +276,57 @@ function bulkCategory(){
   const n=S.sel.size;
   chooseCategory(`Kategorie für ${nBriefe(n)}`,c=>bulkApply(d=>{d.category=c},k=>`${nBriefe(k)} nach „${c}“ verschoben`),
     S.settings.driveLinked?"Die PDFs werden in Google Drive in den passenden Ordner verschoben.":"");
+}
+/* ================= Vorgänge: zusammengehörige Briefe (Rechnung, Mahnung, Antwort …) ================= */
+function vgDefName(d){return [d.sender,d.subject].filter(Boolean).join(" ").slice(0,60)||"Vorgang"}
+function vgList(){const m=new Map();for(const d of live())if(d.vg){const v=m.get(d.vg)||{id:d.vg,name:d.vgName||"Vorgang",docs:[]};v.docs.push(d);m.set(d.vg,v)}
+  return [...m.values()].sort((a,b)=>Math.max(...b.docs.map(x=>+new Date(docDate(x))))-Math.max(...a.docs.map(x=>+new Date(docDate(x)))))}
+async function setVg(list,id,name){const now=new Date().toISOString();for(const d of list){d.vg=id;d.vgName=id?name:"";d.updatedAt=now;await dbPut("docs",d)}render();scheduleSync()}
+// Gleiches Aktenzeichen (mind. 4 Zeichen, ohne Leerzeichen und Satzzeichen verglichen)
+function refMatch(d){const k=fold(d.ref||"").replace(/[^a-z0-9]/g,"");if(k.length<4)return null;
+  return live().filter(x=>x.id!==d.id&&fold(x.ref||"").replace(/[^a-z0-9]/g,"")===k).sort((a,b)=>docDate(b).localeCompare(docDate(a)))[0]||null}
+const vgLine=x=>esc([dfmt(x.letterDate),x.sender,x.subject].filter(Boolean).join(" · "));
+function vgSection(d){
+  if(!d.vg)return `<div class="sec"><div class="btnrow"><button type="button" class="btn" data-act="vglink">Mit anderem Brief verknüpfen</button></div></div>`;
+  const all=live().filter(x=>x.vg===d.vg).sort((a,b)=>docDate(a).localeCompare(docDate(b)));
+  return `<div class="sec"><h3>Vorgang: ${esc(d.vgName||"Vorgang")}</h3><div class="optlist vglist">${all.map(x=>x.id===d.id
+      ?`<div class="vgme">${vgLine(x)}<small>dieser Brief</small></div>`
+      :`<button type="button" class="btn catbtn" data-act="vgopen" data-id="${x.id}">${vgLine(x)}</button>`).join("")}</div>
+    <div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="vglink">Brief hinzufügen</button><button type="button" class="btn link" data-act="vgren">Umbenennen</button><button type="button" class="btn link" data-act="vgfree" data-vg="${esc(d.vg)}">Lösen</button></div></div>`;
+}
+// Auswahl: bestehender Vorgang, anderer Brief (Suche) oder neuer Vorgang
+function chooseVorgang(title,{exclude,letters,defName},onPick){
+  const back=S.edit;S.edit={mode:"vg",urls:[]};
+  const vgs=vgList();
+  const draw=q=>{const f=fold(q||"");
+    const v=vgs.filter(x=>!f||fold(x.name).includes(f)).slice(0,20);
+    const l=letters?live().filter(x=>!exclude.has(x.id)&&(!f||matchQ(x,q))).sort((a,b)=>docDate(b).localeCompare(docDate(a))).slice(0,30):[];
+    $("#vgRes").innerHTML=(v.length?`<h3>Vorgänge</h3><div class="optlist">${v.map(x=>`<button type="button" class="btn catbtn" data-act="pickvg" data-id="${esc(x.id)}">${esc(x.name)}<span class="c">${x.docs.length}</span></button>`).join("")}</div>`:"")
+      +(l.length?`<h3 style="margin-top:12px">Briefe</h3><div class="optlist">${l.map(x=>`<button type="button" class="btn catbtn" data-act="pickdoc" data-id="${x.id}">${vgLine(x)}</button>`).join("")}</div>`:"")
+      +(!v.length&&!l.length?`<div class="status">Nichts gefunden.</div>`:"")};
+  sheet(title,`<div class="sec"><label class="f">${letters?"Brief oder Vorgang suchen":"Vorgang suchen"}<input id="vgQ" autocomplete="off" enterkeyhint="search"></label><div id="vgRes" style="margin-top:10px"></div></div>
+    <div class="sec"><h3>Neuer Vorgang</h3><div class="newcat"><label class="f">Name<input id="vgName" value="${esc(defName)}" autocomplete="off" enterkeyhint="done"></label><button type="button" class="btn primary" data-act="newvg">Anlegen</button></div></div>`,
+    `<button type="button" class="btn" data-act="close">Abbrechen</button>`);
+  draw("");$("#vgQ").addEventListener("input",e=>draw(e.target.value));
+  $("#scrim").addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
+    if(b.dataset.act==="close"){closeSheet();if(back?.mode==="view")openView(back.id);return}
+    if(b.dataset.act==="pickvg"){const v=vgs.find(x=>x.id===b.dataset.id);return onPick({id:v.id,name:v.name})}
+    if(b.dataset.act==="pickdoc"){const o=S.docs.find(x=>x.id===b.dataset.id);return onPick(o.vg?{id:o.vg,name:o.vgName}:{id:uid(),name:vgDefName(o),with:o})}
+    if(b.dataset.act==="newvg"){const n=$("#vgName").value.trim();if(!n)return $("#vgName").focus();return onPick({id:uid(),name:n})}});
+}
+function linkFromView(d){
+  chooseVorgang("Verknüpfen",{exclude:new Set(live().filter(x=>x.id===d.id||(d.vg&&x.vg===d.vg)).map(x=>x.id)),letters:true,defName:vgDefName(d)},async v=>{
+    // Hat der Brief schon einen Vorgang, kommen alle Briefe dieses Vorgangs mit
+    const list=[...(d.vg?live().filter(x=>x.vg===d.vg):[d]),...(v.with?[v.with]:[])];
+    const name=d.vg&&v.with?d.vgName:v.name,id=d.vg&&v.with?d.vg:v.id;
+    await setVg(list,id,name);closeSheet();openView(d.id);toast(`Verknüpft: „${name}“`)});
+}
+function bulkLink(){
+  const list=selDocs();if(!list.length)return;
+  const first=[...list].sort((a,b)=>docDate(a).localeCompare(docDate(b)))[0];
+  chooseVorgang(`${nBriefe(list.length)} verknüpfen`,{exclude:new Set(),letters:false,defName:first.vgName||vgDefName(first)},async v=>{
+    // Briefe aus anderen Vorgängen wechseln komplett in den gewählten
+    await setVg(list,v.id,v.name);closeSheet();endSel();toast(`${nBriefe(list.length)} im Vorgang „${v.name}“`)});
 }
 /* ---- Teilen: einzelne PDFs oder ein zusammengefasstes PDF (wird auf dem Handy erzeugt) ---- */
 const PDFLIB="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";

@@ -496,6 +496,57 @@ def test_drive_oeffnen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_vorgang(p):
+    print("Vorgänge: Briefe verknüpfen")
+    docs = [doc(1, ref="AZ-4711-23", status="todo"), doc(2), doc(3), doc(4)]
+    scan = {"id": "SCAN", "name": "Scan 1.pdf", "parents": ["INB"], "mimeType": "application/pdf", "content": b"%PDF-1.4\n%%EOF", "createdTime": "2026-11-19T10:00:00Z", "size": "1000"}
+    text = "Musterwerke GmbH\nPostfach 1\n47051 Duisburg\n\nDuisburg, 12.11.2026\nAktenzeichen: AZ-4711-23\n\nMahnung\n\nSehr geehrter Herr Muster,\nbitte zahlen Sie 84,20 EUR.\n"
+    def extra(route, m, u, uq):
+        if m == "POST" and "/files/SCAN/copy" in u: route.fulfill(json={"id": "OCR1"}); return True
+        if m == "GET" and "/files/OCR1/export" in u: route.fulfill(body=text.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"}); return True
+    dr = FakeDrive(FOLDERS + [scan], extra); b, pg, errs = run(p, dr, docs)
+    pg.evaluate("window.confirm=()=>true"); pg.wait_for_timeout(500)
+    # Brief-Ansicht: mit anderem Brief verknüpfen
+    pg.click(".card[data-id=d1]"); pg.wait_for_timeout(600)
+    pg.click("[data-act=vglink]"); pg.wait_for_timeout(300)
+    pg.fill("#vgQ", "Absender 2"); pg.wait_for_timeout(200)
+    check(pg.locator("[data-act=pickdoc][data-id=d2]").count() == 1 and pg.locator("[data-act=pickdoc][data-id=d1]").count() == 0, "Suche findet den Brief, nicht sich selbst")
+    pg.click("[data-act=pickdoc][data-id=d2]"); pg.wait_for_timeout(500)
+    vg = pg.evaluate("[S.docs.find(d=>d.id==='d1').vg,S.docs.find(d=>d.id==='d2').vg,S.docs.find(d=>d.id==='d1').vgName]")
+    check(vg[0] and vg[0] == vg[1] and vg[2] == "Absender 2 Betreff 2", "beide im selben Vorgang: " + repr(vg))
+    check(pg.locator(".vglist [data-act=vgopen]").count() == 1 and pg.locator(".vglist .vgme").count() == 1, "Ansicht zeigt den anderen Brief")
+    pg.evaluate("closeSheet()")
+    # Mehrfachauswahl: d3 in den bestehenden Vorgang
+    pg.evaluate("startSel('d3')"); pg.wait_for_timeout(200); pg.click("[data-sel=link]"); pg.wait_for_timeout(300)
+    check(pg.locator("[data-act=pickdoc]").count() == 0, "Mehrfachauswahl: nur Vorgänge zur Auswahl")
+    pg.click("[data-act=pickvg]"); pg.wait_for_timeout(400)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d3').vg") == vg[0], "Mehrfachauswahl verknüpft")
+    # Gruppierung nach Vorgang
+    pg.evaluate("S.group='vorgang';render()"); pg.wait_for_timeout(200)
+    check(pg.locator(".grp").count() == 1 and pg.inner_text(".grp .c") == "3", "eine Gruppe mit 3 Briefen")
+    check(pg.locator("#list > .card[data-id=d4]").count() == 1, "Brief ohne Vorgang einzeln")
+    pg.click(".grp"); pg.wait_for_timeout(200)
+    ids = pg.evaluate("[...document.querySelectorAll('#list .card')].map(c=>c.dataset.id)")
+    check(ids[:3] == ["d1", "d2", "d3"], "im Vorgang nach Datum aufsteigend: " + repr(ids))
+    # Angaben an der Datei in Drive
+    pg.evaluate("syncNow()"); pg.wait_for_timeout(1500)
+    ap = dr.files["D2"].get("appProperties", {})
+    check(ap.get("vg") == vg[0] and ap.get("vgn") == "Absender 2 Betreff 2", "Vorgang als App-Feld in Drive")
+    # Lösen
+    pg.click(".card[data-id=d3]"); pg.wait_for_timeout(600); pg.click("[data-act=vgfree]"); pg.wait_for_timeout(400)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d3').vg") == "", "Brief gelöst")
+    pg.evaluate("closeSheet()")
+    # Vorschlag beim Verarbeiten: gleiches Aktenzeichen
+    pg.evaluate("S.docs.find(d=>d.id==='d1').ref=Letter.parseLetter(%s,{today:'2026-11-20',categories:[],senders:[],tags:[]}).ref.value" % json.dumps(text))
+    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(500)
+    pg.click("[data-act=pick][data-c='Steuern']"); pg.wait_for_timeout(2500)
+    check(pg.locator(".vgsug").count() == 1, "Vorschlag bei gleichem Aktenzeichen")
+    pg.click("[data-act=vgyes]"); pg.wait_for_timeout(200); pg.click("[data-act=save]"); pg.wait_for_timeout(800)
+    nd = pg.evaluate("S.docs.find(d=>d.driveId==='SCAN')?.vg")
+    check(nd == vg[0], "neuer Brief beim Speichern verknüpft")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_text_ordnen(p):
     print("Erkannten Text für die Anzeige ordnen")
     raw = ("Musterwerke GmbH\nAktenzeichen:\nAZ-123\nTelefon\n0123 456\n\n\nSehr geehrter Herr Beispiel,\n"
@@ -520,7 +571,7 @@ def test_text_ordnen(p):
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()

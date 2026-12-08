@@ -106,7 +106,7 @@ function metaFromDrive(d,f){
   Object.assign(d,{sender:p.sender||"",subject:p.subject||"",letterDate:p.date||"",ref:p.ref||"",refLabel:p.refLabel||"",amount:p.amount?+p.amount:null,
     deadline:p.deadline||"",deadlineKind:p.dlKind||"",status:p.status||"neu",tags:p.tags?p.tags.split(", ").filter(Boolean):[],note:p.note||"",
     summary:f.description&&f.description!==fb?f.description:(d.summary||"")});
-  if(p.pages)d.pages=+p.pages;if(p.cal)d.calId=p.cal;
+  if(p.pages)d.pages=+p.pages;if(p.cal)d.calId=p.cal;d.vg=p.vg||"";d.vgName=p.vgn||"";
   const att=(p.att||"").split(",").filter(Boolean);
   if(att.length&&!(d.attachments||[]).length)d.attachments=att.map((id,i)=>({name:`Anlage ${i+1}`,driveId:id}));
   return d;
@@ -114,7 +114,7 @@ function metaFromDrive(d,f){
 function driveMeta(d){
   const p={dk:d.id,v:"1",sender:d.sender,subject:d.subject,date:d.letterDate,ref:d.ref,refLabel:d.refLabel,amount:d.amount!=null?String(d.amount):"",
     deadline:d.deadline,dlKind:d.deadlineKind,status:d.status,tags:(d.tags||[]).join(", "),note:d.note,cr:(d.createdAt||"").slice(0,10),
-    att:(d.attachments||[]).map(a=>a.driveId).filter(Boolean).join(","),cal:d.calId||"",pages:d.pages?String(d.pages):""};
+    att:(d.attachments||[]).map(a=>a.driveId).filter(Boolean).join(","),cal:d.calId||"",pages:d.pages?String(d.pages):"",vg:d.vg||"",vgn:d.vg?(d.vgName||""):""};
   const appProperties={};for(const [k,v] of Object.entries(p))appProperties[k]=propFit(k,v);
   return {appProperties,description:String(d.summary||[d.sender,d.subject].filter(Boolean).join(" · ")).slice(0,4000)};
 }
