@@ -143,12 +143,20 @@ def test_eingang_und_speichern(p):
     scan = {"id": "SCAN", "name": "Scan 1.pdf", "parents": ["INB"], "mimeType": "application/pdf", "content": b"%PDF-1.4\n%%EOF", "createdTime": "2026-11-19T10:00:00Z", "size": "1000"}
     dr = FakeDrive(FOLDERS + [scan]); b, pg, errs = run(p, dr, [])
     check(pg.evaluate("S.inbox.length") == 1, "1 Scan im Eingang")
-    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(500)
-    pg.fill("#ncName", "a/b"); pg.click("[data-act=new]"); pg.wait_for_timeout(200)
-    check("Schrägstrich" in pg.inner_text("#edStatus"), "Schrägstrich wird abgelehnt")
-    pg.fill("#ncName", "Kinder"); pg.click("[data-act=new]"); pg.wait_for_timeout(1500)
-    check(pg.evaluate("$('#f_cat')?.value") == "Kinder", "neue Kategorie im Formular")
+    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(1500)
+    check(pg.locator("#f_sender").count() == 1, "Scan öffnet direkt das Formular (keine Kategorie-Frage vorher)")
+    check(pg.locator("[data-act=zoom]").count() == 1, "Vorschaubild zum Vergrößern im Formular")
+    check(pg.evaluate("$('#f_cat').value") == "", "Kategorie anfangs leer („Bitte wählen“)")
     pg.fill("#f_sender", "Familienkasse"); pg.fill("#f_subject", "Bescheid"); pg.fill("#f_date", "2026-11-10")
+    pg.click("[data-act=save]"); pg.wait_for_timeout(300)
+    check("Kategorie" in pg.inner_text("#edStatus") and pg.evaluate("S.docs.length") == 0, "Speichern ohne Kategorie abgelehnt")
+    pg.select_option("#f_cat", "__new"); pg.wait_for_timeout(200)
+    check(pg.evaluate("$('#f_sender').value") == "Familienkasse", "Eingaben bleiben beim Öffnen von „Neue Kategorie“")
+    pg.fill("#ncName", "a/b"); pg.click("[data-act=catnew]"); pg.wait_for_timeout(200)
+    check("Schrägstrich" in pg.inner_text("#edStatus"), "Schrägstrich wird abgelehnt")
+    pg.fill("#ncName", "Kinder"); pg.click("[data-act=catnew]"); pg.wait_for_timeout(1500)
+    check(pg.evaluate("$('#f_cat')?.value") == "Kinder", "neue Kategorie im Formular")
+    check(pg.evaluate("$('#f_sender').value") == "Familienkasse", "Absender nach Anlegen noch da")
     pg.click("[data-act=save]"); pg.wait_for_timeout(3000)
     f = dr.files["SCAN"]; kinder = [x for x in dr.files.values() if x["name"] == "Kinder"][0]
     jahr = [x for x in dr.files.values() if x["name"] == "2026" and kinder["id"] in x.get("parents", [])]
@@ -162,8 +170,8 @@ def test_doppelt(p):
     scan = {"id": "SCAN", "name": "Scan 2.pdf", "parents": ["INB"], "mimeType": "application/pdf", "content": b"%PDF-1.4\n%%EOF"}
     old = doc(1, sender="Finanzamt", subject="Bescheid", letterDate="2026-11-10", category="Steuern")
     dr = FakeDrive(FOLDERS + [scan]); b, pg, errs = run(p, dr, [old])
-    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(500)
-    pg.click("[data-act=pick][data-c=Steuern]"); pg.wait_for_timeout(1000)
+    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(1500)
+    pg.select_option("#f_cat", "Steuern")
     pg.fill("#f_sender", "Finanzamt"); pg.fill("#f_subject", "Bescheid"); pg.fill("#f_date", "2026-11-10")
     pg.click("[data-act=save]"); pg.wait_for_timeout(500)
     check(pg.locator("[data-act=dupdrop]").count() == 1, "Fenster „Doppelter Brief?“ erscheint")
@@ -439,8 +447,8 @@ def test_google_texterkennung(p):
         if m == "GET" and "/files/OCR1/export" in u:
             route.fulfill(body=text.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"}); return True
     dr = FakeDrive(FOLDERS + [scan], extra); b, pg, errs = run(p, dr, [])
-    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(500)
-    pg.click("[data-act=pick][data-c='Steuern']"); pg.wait_for_timeout(2500)
+    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(3000)
+    pg.select_option("#f_cat", "Steuern")
     check(seen.get("copy", {}).get("mimeType") == "application/vnd.google-apps.document" and seen.get("lang"), "Kopie als Google-Dokument mit Deutsch")
     check(seen.get("copy", {}).get("parents") == ["APP"], "Kopie liegt in _App-Daten")
     check(pg.evaluate("S.edit?.doc?.text||''").startswith("Stadtwerke Duisburg"), "Text von Google übernommen")
@@ -542,8 +550,8 @@ def test_vorgang(p):
     pg.evaluate("closeSheet()")
     # Vorschlag beim Verarbeiten: gleiches Aktenzeichen
     pg.evaluate("S.docs.find(d=>d.id==='d1').ref=Letter.parseLetter(%s,{today:'2026-11-20',categories:[],senders:[],tags:[]}).ref.value" % json.dumps(text))
-    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(500)
-    pg.click("[data-act=pick][data-c='Steuern']"); pg.wait_for_timeout(2500)
+    pg.click("#inBar:visible, #btnAdd:visible"); pg.wait_for_timeout(500); pg.click("[data-act=take]"); pg.wait_for_timeout(3000)
+    pg.select_option("#f_cat", "Steuern")
     check(pg.locator(".vgsug").count() == 1, "Vorschlag bei gleichem Aktenzeichen")
     pg.click("[data-act=vgyes]"); pg.wait_for_timeout(200); pg.click("[data-act=save]"); pg.wait_for_timeout(800)
     nd = pg.evaluate("S.docs.find(d=>d.driveId==='SCAN')?.vg")

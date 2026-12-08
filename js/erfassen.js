@@ -27,15 +27,18 @@ function drawEditor(){
   const sugg=knownTags().filter(t=>!(d.tags||[]).some(x=>fold(x)===fold(t))).slice(0,12);
   sheet(E.mode==="new"?"Neuer Brief":"Bearbeiten",`
     <div id="edStatus" class="status" style="margin-top:10px"></div>
-    ${E.thumbUrl?`<div class="sec"><button type="button" class="zoomable" data-act="zoom" aria-label="Brief groß anzeigen"><img class="thumb" src="${E.thumbUrl}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${E.mode!=="new"&&d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
+    ${E.thumbUrl?`<div class="sec"><button type="button" class="zoomable" data-act="zoom" aria-label="Brief groß anzeigen"><img class="thumb" src="${E.thumbUrl}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${E.mode!=="new"&&d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:E.mode==="new"&&(E.pdf||E.input?.images?.length)?`<div class="sec"><button type="button" class="btn" data-act="zoom">Brief ansehen</button></div>`:""}
     ${E.vgSug?`<div class="sec vgsug"><div><b>Gleiches Aktenzeichen</b> wie ${esc([E.vgSug.sender,dfmt(E.vgSug.letterDate)].filter(Boolean).join(", "))}${E.vgSug.vg?` (Vorgang „${esc(E.vgSug.vgName)}“)`:""}.</div>
       ${E.vgLink?`<div class="btnrow"><span class="status">Wird beim Speichern verknüpft.</span><button type="button" class="btn link" data-act="vgno">Doch nicht</button></div>`
         :`<div class="btnrow"><button type="button" class="btn primary" data-act="vgyes">Verknüpfen</button><button type="button" class="btn link" data-act="vgno">Nein</button></div>`}</div>`:""}
+    <div class="sec"><h3>Kategorie</h3>
+      <label class="f${d.category?"":" need"}">Art des Briefes<select id="f_cat">${d.category?"":`<option value="" selected>Bitte wählen</option>`}${cats.map(c=>`<option ${c===d.category?"selected":""}>${esc(c)}</option>`).join("")}<option value="__new">+ Neue Kategorie …</option></select></label>
+      ${E.newCat?`<div class="newcat" style="margin-top:8px"><label class="f">Name<input id="ncName" placeholder="z. B. Kindergeld" autocomplete="off" enterkeyhint="done"></label><button type="button" class="btn primary" data-act="catnew">Anlegen</button></div>
+      <div class="status">Wird als Ordner in „Dokumente“ in Google Drive angelegt.</div>`:""}</div>
     <div class="sec"><h3>Brief</h3><div class="grid2">
       ${field("Absender","f_sender",d.sender,"text","full",'list="dl_senders" autocomplete="off"')}
       ${field("Betreff","f_subject",d.subject,"text","full")}
       ${field("Briefdatum","f_date",d.letterDate,"date")}
-      <label class="f">Kategorie<select id="f_cat">${cats.map(c=>`<option ${c===(d.category||cats[cats.length-1])?"selected":""}>${esc(c)}</option>`).join("")}</select></label>
       ${field("Aktenzeichen / Nummer","f_ref",d.ref,"text","","autocomplete=\"off\"")}
       ${field("Betrag (€)","f_amount",d.amount!=null?String(d.amount).replace(".",","):"","text","",'inputmode="decimal"')}
     </div><datalist id="dl_senders">${knownSenders().map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
@@ -56,13 +59,15 @@ function drawEditor(){
       <div class="btnrow" style="margin-top:6px"><button type="button" class="btn" data-act="reparse">Felder neu aus dem Text lesen</button></div></details></div>
   `,`<button type="button" class="btn" data-act="cancel">Abbrechen</button><button type="button" class="btn primary" data-act="save">Speichern</button>`);
   $("#scrim").addEventListener("click",editorClick);
+  $("#f_cat").addEventListener("change",e=>{readForm();E.newCat=e.target.value==="__new";drawEditor();if(E.newCat)$("#ncName")?.focus()});
+  $("#ncName")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("[data-act=catnew]").click()}});
   $("#tagIn").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===","){e.preventDefault();addTagFromInput()}});
   $("#tagIn").addEventListener("blur",()=>addTagFromInput());
   if(E.ocrBusy)setStatus(E.ocrMsg||"Text wird erkannt …");
 }
 function readForm(){
   const d=S.edit.doc,v=id=>$("#"+id)?.value??"";
-  d.sender=v("f_sender").trim();d.subject=v("f_subject").trim();d.letterDate=v("f_date");d.category=v("f_cat");
+  d.sender=v("f_sender").trim();d.subject=v("f_subject").trim();d.letterDate=v("f_date");{const c=v("f_cat");if(c!=="__new")d.category=c}
   d.ref=v("f_ref").trim();const a=v("f_amount").trim().replace(/\s|€/g,"");d.amount=a?(+(/,/.test(a)?a.replace(/\./g,"").replace(",","."):a)||null):null;
   if(d.ref&&!d.refLabel)d.refLabel="Aktenzeichen";if(!d.ref)d.refLabel="";
   d.deadline=v("f_deadline");d.deadlineKind=v("f_dlkind").trim();d.summary=v("f_summary");d.note=v("f_note").trim();
@@ -124,6 +129,9 @@ async function editorClick(e){
   const b=e.target.closest("[data-act]");if(!b)return;const E=S.edit;
   switch(b.dataset.act){
     case "zoom":return E.mode==="new"?openViewer(E.input?.images?.length?{images:E.input.images}:{blob:E.input?.file||E.pdf}):openDoc(E.doc);
+    case "catnew":{readForm();b.disabled=true;
+      try{setStatus("Kategorie wird angelegt …");E.doc.category=await createCategory($("#ncName").value);E.newCat=false;drawEditor();setStatus(`Kategorie „${E.doc.category}“ angelegt.`)}
+      catch(err){b.disabled=false;if(err.code==="auth"){setStatus("Bitte neu bei Google anmelden.",true);return}setStatus(err.code?"Ordner in Drive konnte nicht angelegt werden.":err.message,true)}return}
     case "vgyes":readForm();E.vgLink=true;return drawEditor();
     case "vgno":readForm();if(E.vgLink)E.vgLink=false;else E.vgSug=null;return drawEditor();
     case "cancel":if(E.mode==="new"&&!confirm(E.inbox?"Abbrechen? Der Scan bleibt im Eingang.":"Brief verwerfen?"))return;closeSheet();return;
@@ -136,7 +144,7 @@ async function editorClick(e){
       addTagFromInput();readForm();const d=E.doc;
       if(E.ocrBusy&&!confirm("Die Texterkennung läuft noch. Trotzdem speichern? Der Text fehlt dann für die Suche."))return;
       if(!d.sender&&!d.subject){setStatus("Bitte mindestens Absender oder Betreff angeben.",true);return}
-      if(!d.category)d.category=catNames()[catNames().length-1];
+      if(!d.category){setStatus("Bitte eine Kategorie wählen.",true);$("#f_cat")?.focus();return}
       if(d.deadline&&!d.deadlineKind)d.deadlineKind="Frist";
       if(E.mode==="new"&&!E.dupOk){const dup=findDuplicate(d)||(E.inbox?.md5Checksum&&live().find(x=>x.md5===E.inbox.md5Checksum));if(dup)return showDup(dup)}
       b.disabled=true;
@@ -176,7 +184,7 @@ async function openView(id){
     <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Betrag"||k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
     ${d.vg?"":vgSection(d)}
     ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a class="btn link" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
-    ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument öffnen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
+    ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument öffnen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:E.mode==="new"&&(E.pdf||E.input?.images?.length)?`<div class="sec"><button type="button" class="btn" data-act="zoom">Brief ansehen</button></div>`:""}
     ${d.text?`<div class="sec"><details><summary class="status">Erkannter Text</summary><div class="rtext">${tidyHtml(d.text,"rtx")}</div><div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="copytext">Text kopieren</button></div></details></div>`:""}
     <div class="sec"><div class="btnrow"><button type="button" class="btn danger" data-act="del">Löschen</button></div></div>
     <nav class="ftb" id="viewBar" aria-label="Aktionen"><button type="button" class="main" data-act="open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Öffnen</span></button><button type="button" data-act="done" aria-pressed="${d.status==="erledigt"}">${d.status==="erledigt"?`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span>Wieder offen</span>`:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Erledigt</span>`}</button><button type="button" data-act="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Teilen</span></button><button type="button" data-act="edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Bearbeiten</span></button></nav>

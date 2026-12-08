@@ -258,7 +258,7 @@ async function createCategory(raw){
   s.categories.push({name,keywords:[]});s.categories.sort((a,b)=>a.name.localeCompare(b.name,"de"));
   await saveSettings();return name;
 }
-// Auswahl „Art des Briefes?“: vorhandene Kategorien oder neue anlegen
+// Kategorie-Auswahl (Mehrfachauswahl): vorhandene Kategorien oder neue anlegen
 function chooseCategory(title,onPick,note,onCancel){
   S.edit={mode:"cat",urls:[]};
   sheet(title,`<div id="edStatus" class="status" style="margin-top:10px"></div>
@@ -366,15 +366,15 @@ async function rereadAll(){
 }
 async function takeInbox(f){
   try{await refreshCats()}catch(e){if(e.code==="auth"){closeSheet();return connectDrive(true)}}
-  chooseCategory("Art des Briefes?",async c=>{
-    setStatus("Scan wird geladen …");
-    try{const blob=await (await gfetch(`${API}/${f.id}?alt=media`)).blob();
-      closeSheet();openNew({file:new File([blob],f.name,{type:"application/pdf"}),driveId:f.id},{category:c,inbox:f});}
-    catch(e){if(e.code==="auth"){closeSheet();return connectDrive(true)}
-      setStatus(e.code==="gone"?"Der Scan ist nicht mehr im Eingang.":"Scan konnte nicht geladen werden.",true);
-      $("#scrim")?.querySelectorAll("button").forEach(x=>x.disabled=false);
-      if(e.code==="gone"){S.inbox=S.inbox.filter(x=>x.id!==f.id);updateInboxN()}}
-  },"",()=>openInbox());
+  // Kategorie wird erst im Formular gewählt, nachdem der Brief zu sehen ist
+  setStatus("Scan wird geladen …");
+  $("#scrim")?.querySelectorAll("button").forEach(x=>x.disabled=true);
+  try{const blob=await (await gfetch(`${API}/${f.id}?alt=media`)).blob();
+    closeSheet();openNew({file:new File([blob],f.name,{type:"application/pdf"}),driveId:f.id},{inbox:f});}
+  catch(e){if(e.code==="auth"){closeSheet();return connectDrive(true)}
+    setStatus(e.code==="gone"?"Der Scan ist nicht mehr im Eingang.":"Scan konnte nicht geladen werden.",true);
+    $("#scrim")?.querySelectorAll("button").forEach(x=>x.disabled=false);
+    if(e.code==="gone"){S.inbox=S.inbox.filter(x=>x.id!==f.id);updateInboxN()}}
 }
 
 /* ---- Kalender: Frist als ganztägiger Termin, Erinnerung um 9 Uhr x Tage vorher und am Vortag ---- */
