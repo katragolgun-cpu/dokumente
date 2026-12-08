@@ -78,8 +78,8 @@ async function ocrBest(img){
   return best.t;
 }
 
-/* ================= Großansicht (Fotos und PDF-Seiten, mit Zoom) ================= */
-const V={zoom:1,urls:[],open:false,pages:[],textOn:false,doc:null};
+/* ================= Großansicht (Vorschau beim Verarbeiten und Briefe nur auf dem Handy; gespeicherte Briefe öffnen in Drive) ================= */
+const V={zoom:1,urls:[],open:false,pages:[]};
 async function docBlob(d){
   const f=d.fileId&&await dbGet("files",d.fileId).catch(()=>null);if(f?.blob)return f.blob;
   if(d.driveId)return await driveBlob(d.driveId);
@@ -147,37 +147,28 @@ function tidyHtml(t,cls){
   const part=(title,x)=>x?`<details class="tpart"><summary><h3>${title}</h3></summary>${box(x)}</details>`:"";
   return box(r.body)+part("Briefkopf und Angaben",r.head)+part("Fußzeile",r.foot);
 }
-// Text-Ansicht: gespeicherten erkannten Text statt des Bildes zeigen (markierbar, kopierbar); keine neue Texterkennung
-function viewerDoc(){return V.doc||S.edit?.doc||null}
-function viewerText(){
-  const btn=$("#vTextBtn"),box=$("#vPages"),tx=$("#vText");if(!box||!tx)return;
-  V.textOn=!V.textOn;box.hidden=V.textOn;tx.hidden=!V.textOn;if(btn)btn.textContent=V.textOn?"Bild":"Text";
-  if(V.textOn){const d=viewerDoc(),t=(d?.text||"").trim();
-    tx.innerHTML=t?`${d.ocrSrc!=="google"?`<p class="vhint">Text von der Handy-Erkennung. Besser: Einstellungen → Text aller Briefe neu lesen.</p>`:""}
-      ${tidyHtml(t,"vtxt")}<div class="btnrow"><button type="button" class="btn" data-v="copy">Alles kopieren</button></div>`
-      :`<div class="vmsg">Noch kein Text erkannt.</div>`;
-    $("#vScroll").scrollTop=0}
-  applyZoom();
-}
 function applyZoom(){
   const sc=$("#vScroll");if(!sc)return;const w=sc.clientWidth-20;
   sc.querySelectorAll(".vpages img").forEach(im=>im.style.width=Math.round(w*V.zoom)+"px");
-  sc.querySelectorAll(".vtxt").forEach(tt=>tt.style.fontSize=Math.round(16*Math.min(V.zoom,2.5))+"px");
   const pc=$("#vPct");if(pc)pc.textContent=Math.round(V.zoom*100)+" %";
+}
+// Gespeicherten Brief in Google Drive öffnen (dort Text markierbar); ohne Drive-Datei die Großansicht der App
+function openDoc(d){
+  if(d.driveId&&d.url){window.open(d.url,"_blank");return}
+  return openViewer({doc:d});
 }
 async function openViewer(src){
   if(src.doc&&!src.doc.fileId&&!src.doc.driveId&&src.doc.url){window.open(src.doc.url,"_blank");return}
-  V.zoom=1;V.open=true;V.pages=[];V.textOn=false;V.doc=src.doc||null;
+  V.zoom=1;V.open=true;V.pages=[];
   $("#viewerHost").innerHTML=`<div class="vw" role="dialog" aria-modal="true" aria-label="Großansicht">
-    <div class="vbar"><button type="button" class="btn" data-v="close">Schließen</button><button type="button" class="btn" data-v="text" id="vTextBtn">Text</button>
+    <div class="vbar"><button type="button" class="btn" data-v="close">Schließen</button>
       <div class="btnrow" style="align-items:center;gap:6px"><button type="button" class="btn" data-v="out" aria-label="Verkleinern">−</button><span class="pct" id="vPct">100 %</span><button type="button" class="btn" data-v="in" aria-label="Vergrößern">+</button></div></div>
-    <div class="vscroll" id="vScroll"><div class="vpages" id="vPages"><div class="vmsg">Wird geladen …</div></div><div class="vtext" id="vText" hidden></div></div></div>`;
+    <div class="vscroll" id="vScroll"><div class="vpages" id="vPages"><div class="vmsg">Wird geladen …</div></div></div></div>`;
   try{history.pushState({viewer:1},"")}catch{}
   const host=$("#viewerHost");
   host.querySelector(".vbar").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;
-    if(b.dataset.v==="close")return closeViewer();if(b.dataset.v==="text")return viewerText();if(b.dataset.v==="in")return viewerZoom(V.zoom+0.5);if(b.dataset.v==="out")return viewerZoom(V.zoom-0.5)});
+    if(b.dataset.v==="close")return closeViewer();if(b.dataset.v==="in")return viewerZoom(V.zoom+0.5);if(b.dataset.v==="out")return viewerZoom(V.zoom-0.5)});
   // Doppeltippen: Stelle vergrößern bzw. zurück auf ganze Breite
-  $("#vText").addEventListener("click",e=>{if(e.target.closest("[data-v=copy]"))copyText(tidyJoin(tidyText(viewerDoc()?.text||"")))});
   $("#vScroll").addEventListener("dblclick",e=>{const img=e.target.closest("img");if(!img)return;
     const sc=$("#vScroll"),r=img.getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height,top=img.offsetTop;
     const z=V.zoom>1?1:2.5;V.zoom=z;applyZoom();

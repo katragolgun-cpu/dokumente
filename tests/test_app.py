@@ -477,24 +477,18 @@ def test_alle_neu_lesen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-def test_text_ansicht(p):
-    print("Großansicht: Text-Ansicht statt Überlagerung")
-    docs = [doc(1, text="Stadtwerke Duisburg\nJahresabrechnung Strom", ocrSrc="google"), doc(2, text="Stdtwrke"), doc(3, text="")]
+def test_drive_oeffnen(p):
+    print("Öffnen: gespeicherte Briefe in Google Drive, sonst Großansicht")
+    docs = [doc(1, text="Stadtwerke Duisburg", ocrSrc="google"), doc(2, text="")]
     dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, docs)
-    pg.evaluate("window._copied=null;copyText=t=>{window._copied=t}")
-    pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d1')})"); pg.wait_for_timeout(500)
-    check(pg.inner_text("#vTextBtn") == "Text", "Knopf heißt Text")
-    pg.click("#vTextBtn"); pg.wait_for_timeout(200)
-    check(pg.is_visible(".vtxt") and "Jahresabrechnung" in pg.inner_text(".vtxt") and not pg.is_visible("#vPages"), "Text statt Bild")
-    check(pg.locator(".vhint").count() == 0 and pg.inner_text("#vTextBtn") == "Bild", "kein Hinweis bei Google-Text, Knopf Bild")
-    pg.click("[data-v=in]"); pg.wait_for_timeout(100)
-    check(pg.evaluate("$('.vtxt').style.fontSize") == "24px", "Schrift größer mit +")
-    pg.click("[data-v=copy]"); check(pg.evaluate("window._copied") == "Stadtwerke Duisburg\nJahresabrechnung Strom", "Alles kopieren")
-    pg.click("#vTextBtn"); pg.wait_for_timeout(100); check(pg.is_visible("#vPages") and not pg.is_visible("#vText"), "zurück zum Bild")
-    pg.evaluate("closeViewer()"); pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d2')})"); pg.wait_for_timeout(300); pg.click("#vTextBtn")
-    check(pg.locator(".vhint").count() == 1, "Hinweis bei Handy-Text")
-    pg.evaluate("closeViewer()"); pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d3')})"); pg.wait_for_timeout(300); pg.click("#vTextBtn")
-    check("Noch kein Text erkannt" in pg.inner_text("#vText"), "ohne Text: Hinweis")
+    pg.evaluate("S.docs.find(d=>d.id==='d1').driveId='F1';S.docs.find(d=>d.id==='d1').url='https://drive.google.com/file/d/F1/view';S.docs.find(d=>d.id==='d2').driveId=''")
+    pg.evaluate("window._opened=null;window.open=(u)=>{window._opened=u}")
+    pg.click(".card[data-id=d1]"); pg.wait_for_timeout(700)
+    pg.click("#viewBar [data-act=open]"); pg.wait_for_timeout(200)
+    check(pg.evaluate("window._opened") == "https://drive.google.com/file/d/F1/view", "Öffnen geht nach Drive")
+    check(pg.locator("#viewerHost .vw").count() == 0, "keine Großansicht")
+    pg.evaluate("openDoc(S.docs.find(d=>d.id==='d2'))"); pg.wait_for_timeout(300)
+    check(pg.locator("#viewerHost .vw").count() == 1 and pg.locator("#vTextBtn").count() == 0, "ohne Drive-Datei: Großansicht ohne Text-Knopf")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
@@ -512,19 +506,17 @@ def test_text_ordnen(p):
     check("Bankverbindung" in r["foot"], "Fußzeile getrennt")
     check(pg.evaluate("tidyText('Nur eine Zeile\\nohne Anrede').all") == "Nur eine Zeile\nohne Anrede", "ohne Anrede: ganzer Text")
     pg.evaluate("window._copied=null;copyText=t=>{window._copied=t}")
-    pg.evaluate("openViewer({doc:S.docs.find(d=>d.id==='d1')})"); pg.wait_for_timeout(400); pg.click("#vTextBtn"); pg.wait_for_timeout(200)
-    check(pg.inner_text("#vText .vtxt").startswith("Sehr geehrter") and pg.locator("#vText details.tpart").count() == 2, "Text-Ansicht: Brief oben, Kopf und Fußzeile aufklappbar")
-    pg.click("[data-v=copy]"); c = pg.evaluate("window._copied") or ""
-    check(c.startswith("Musterwerke GmbH") and "Bankverbindung" in c, "Kopieren in ursprünglicher Reihenfolge")
-    pg.evaluate("closeViewer()"); pg.click(".card[data-id=d1]"); pg.wait_for_timeout(700)
+    pg.click(".card[data-id=d1]"); pg.wait_for_timeout(700)
     check(pg.locator(".rtext .rtx").count() >= 1, "Erkannter Text in der Brief-Ansicht geordnet")
+    pg.evaluate("document.querySelector('[data-act=copytext]').click()"); c = pg.evaluate("window._copied") or ""
+    check(c.startswith("Musterwerke GmbH") and "Bankverbindung" in c, "Kopieren in ursprünglicher Reihenfolge")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_text_ansicht, test_text_ordnen]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()
