@@ -38,6 +38,20 @@
 <div id="viewerHost"></div>
 <div id="toast" class="toast" hidden></div>
 
+<script>
+/* Start-Hilfe: Fehler beim Laden sichtbar machen (seit v45) */
+(function(){var errs=[];
+  function show(title){var l=document.getElementById("list");if(!l)return;
+    var g=function(n){try{return typeof window[n]!=="undefined"||typeof eval(n)!=="undefined"?"ja":"nein"}catch(e){return "nein"}};
+    var t=title+"\n\n"+(errs.length?errs.join("\n"):"Keine Fehlermeldung.")+"\n\nGeladen: Parser "+g("Letter")+", Basis "+g("render")+", Drive "+g("syncNow")+", Umsortieren "+g("checkResort")+", Start "+(window.__startRan?"ja":"nein")+"\nSchritt: "+(window.__stage||"-")
+      +"\nVersion: "+(typeof APP_VERSION!=="undefined"?APP_VERSION:"?")+"\nService Worker: "+(navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL.split("/").pop():"keiner");
+    l.innerHTML='<div class="empty" style="text-align:left;white-space:pre-wrap;font-size:13px"></div><div class="btnrow" style="justify-content:center;margin-top:12px"><button type="button" class="btn" onclick="location.reload()">Neu laden</button></div>';
+    l.firstChild.textContent=t;}
+  window.addEventListener("error",function(e){errs.push((e.filename||"").split("/").pop()+":"+(e.lineno||"")+" "+(e.message||(e.target&&e.target.src?"Datei nicht geladen: "+e.target.src.split("/").pop():"Fehler")))},true);
+  window.addEventListener("unhandledrejection",function(e){errs.push("Promise: "+((e.reason&&(e.reason.message||e.reason.name))||e.reason))});
+  setTimeout(function(){if(window.__stage!=="fertig")show("Die App startet nicht. Bitte ein Bildschirmfoto an Claude schicken.")},8000);
+})();
+</script>
 <script src="parser.js"></script>
 <script src="js/basis.js"></script>
 <script src="js/bausteine.js"></script>

@@ -2,14 +2,15 @@
 "use strict";
 /* ================= Start ================= */
 (async()=>{
+  window.__startRan=true;window.__stage="Anzeige vorbereiten";
   render();
   try{
-    const st=await dbGet("meta","settings");if(st){const {key,...rest}=st;S.settings={...DEFAULT_SETTINGS,...rest}}
-    S.docs=await dbAll("docs");
+    window.__stage="Einstellungen aus dem Speicher lesen";const st=await dbGet("meta","settings");if(st){const {key,...rest}=st;S.settings={...DEFAULT_SETTINGS,...rest}}
+    window.__stage="Briefe aus dem Speicher lesen";S.docs=await dbAll("docs");
     const del=await dbGet("meta","deleted");S.deleted=del?.items||{};
     const tq=await dbGet("meta","trash");S.trash=tq?.items||[];
   }catch(err){$("#list").innerHTML=`<div class="empty">Speicher nicht verfügbar. Bitte die App nicht im privaten Modus öffnen.</div>`;return}
-  S.loaded=true;render();updateChip();
+  window.__stage="Liste anzeigen";S.loaded=true;render();updateChip();window.__stage="fertig";
   if(new URLSearchParams(location.search).has("share"))takeShared();
   if(AUTH?.token&&!S.settings.driveLinked){S.settings.driveLinked=true;await dbPut("meta",{key:"settings",...S.settings});updateChip()}
   if(AUTH?.token&&S.settings.calOn&&AUTH.scope&&!AUTH.scope.includes("calendar")){glog("Kalender-Zugriff wurde nicht erlaubt");toast("Kalender-Zugriff wurde nicht erlaubt")}
