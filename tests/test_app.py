@@ -209,6 +209,31 @@ def test_umsortieren(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_korrekturliste(p):
+    print("Korrekturen und Vorgänge per Liste")
+    lst = {"changes": [{"driveId": "D1", "set": {"tags": ["Rechnung", "Vodafone"], "sender": "Neuer Absender", "summary": "Neue Kurzinfo", "amount": None, "deadline": "", "category": "Steuern"}},
+                       {"driveId": "D2", "set": {"tags": []}}, {"driveId": "FEHLT", "set": {"subject": "x"}}],
+           "links": [{"name": "Unfall 2019", "driveIds": ["D2", "D3"]}]}
+    docs = [doc(1, tags=["Alt"], amount=2.5, deadline="1997-06-30", deadlineKind="Kündigung"), doc(2), doc(3)]
+    files = FOLDERS + [{"id": "C_STEU24", "name": "2024", "mimeType": "folder", "parents": ["C_STEU"]},
+                       {"id": "LIST", "name": "dokumente-umsortieren.json", "parents": ["APP"], "content": json.dumps(lst).encode(), "mimeType": "application/json"}] + \
+            [{"id": x["driveId"], "name": x["name"], "parents": ["C_AUTO24"]} for x in docs]
+    dr = FakeDrive(files); b, pg, errs = run(p, dr, docs)
+    t = pg.locator("#scrim").inner_text() if pg.locator("#scrim").count() else ""
+    check("1 Brief korrigieren" in t and "1 Vorgang verknüpfen" in t, "Fenster nennt Korrekturen und Vorgänge")
+    pg.click("[data-act=run]"); pg.wait_for_timeout(4000)
+    d1 = pg.evaluate("S.docs.find(d=>d.id==='d1')")
+    check(d1["tags"] == ["Rechnung", "Vodafone"] and d1["sender"] == "Neuer Absender" and d1["summary"] == "Neue Kurzinfo", "Felder übernommen")
+    check(d1["amount"] is None and d1["deadline"] == "" and d1["deadlineKind"] == "", "Betrag und Frist geleert")
+    check(dr.files["D1"]["parents"] == ["C_STEU24"] and "Neuer_Absender" in dr.files["D1"]["name"], "Datei verschoben und umbenannt")
+    a = dr.files["D1"].get("appProperties", {})
+    check(a.get("tags") == "Rechnung, Vodafone" and dr.files["D1"].get("description") == "Neue Kurzinfo", "Angaben in Drive geschrieben")
+    vg = pg.evaluate("[2,3].map(i=>S.docs.find(d=>d.id==='d'+i)).map(d=>[d.vg,d.vgName])")
+    check(vg[0][0] and vg[0] == vg[1] and vg[0][1] == "Unfall 2019", "Vorgang verknüpft")
+    check(dr.files["LIST"]["name"].startswith("dokumente-umsortieren-erledigt-"), "Liste als erledigt markiert")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_angaben_in_drive(p):
     print("Angaben direkt an den Dateien in Drive")
     docs = [doc(1, tags=["Steuer", "Bescheid"], summary="Kurzinfo eins", deadline="2026-12-01", deadlineKind="Zahlung", status="todo", amount=12.5),
@@ -583,7 +608,7 @@ def test_text_ordnen(p):
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()
