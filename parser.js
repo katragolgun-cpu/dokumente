@@ -171,27 +171,50 @@
 
   /* ---------- Betreff ---------- */
   const SUBJ_KW = /(?<![a-zäöüß])(bescheid|rechnung|mahnung|zahlungserinnerung|erinnerung|abrechnung|mitteilung|änderung|aenderung|kündigung|vertrag|bestätigung|einladung|information|antrag|beitrag\w*|festsetzung|feststellung|anpassung|vertragsänderung|kontoauszug|jahresabrechnung|nachzahlung|erstattung|zahlungsaufforderung)(?![a-zäöüß])/i;
-  const NOISE = /^(ihr|ihre|unser|unsere)?\s*(zeichen|nachricht|telefon|tel\.?|fax|e-?mail|datum|durchwahl|ansprechpartner|sachbearbeiter|seite|kundennummer|steuernummer|aktenzeichen|bitte bei)\b/i;
-  function findSubject(lines) {
+  const NOISE = /^(ihr|ihre|unser|unsere)?\s*(zeichen|nachricht|telefon|tel\.?|fax|e-?mail|datum|durchwahl|ansprechpartner|sachbearbeiter|seite|kundennummer|steuernummer|aktenzeichen|geschäftszeichen|vertrag-?nr|objekt|hinweis|zeitraum|bitte bei)\b/i;
+  // Titelzeile eines Schreibens: kurze Zeile, die mit einer Dokumentart beginnt oder aus ihr besteht (seit v47)
+  const TITLE = /^((\w+[- ])?(rechnung|gutschrift|mahnung|zahlungsaufforderung|zahlungserinnerung|bescheid|\w+bescheid|bescheinigung|\w+bescheinigung|abrechnung|\w+abrechnung|kontoauszug|vertrag|\w+vertrag|vertragsbestätigung|auftragsbestätigung|bestellbestätigung|bestätigung|kündigung\w*|kündigungsbestätigung|einladung|mitteilung|\w+mitteilung|benachrichtigung|information|merkblatt|esis|antrag|\w+antrag|urkunde|\w+urkunde|protokoll|\w+protokoll|gutachten|zusage|finanzierungszusage|beitragsrechnung|police|versicherungsschein|nachtrag|angebot|kostenvoranschlag|lieferschein|quittung|beleg|fatura|rückruf|\w+rückruf|vollmacht|\w+vollmacht|mandat|sepa-?\s?mandat|zahlungsauftrag|übergabeprotokoll|aufhebungsvertrag|wertfortschreibung)\b)/i;
+  // Keine Betreff-Zeile: Adresse, Web, Kontakt, Zeichensalat, abgeschnittene Wortreste (seit v47)
+  function badSubj(l) {
+    if (!l || l.length < 4 || l.length > 120 || NOISE.test(l) || SALUT.test(l)) return true;
+    if (/www\.|https?:|@|\b\d{5}\s+[A-ZÄÖÜ]|\bstr(\.|aße|asse)\s*\d|\bpostfach\b|^(herrn?|frau|eheleute|familie|an)\b/i.test(l)) return true;
+    if (/^[a-zäöüß]/.test(l)) return true;
+    const letters = (l.match(/[A-Za-zÄÖÜäöüß]/g) || []).length;
+    if (letters / l.length < 0.55) return true;
+    const w = l.split(/\s+/), okw = w.filter(x => /^[A-ZÄÖÜa-zäöüß][a-zäöüß.-]{1,}[,:)]?$|^[A-ZÄÖÜ0-9-]{2,}$|^\d[\d./-]*$|^[–&/+(]$/.test(x)).length;
+    return okw / w.length < 0.6;
+  }
+  function findSubject(lines, ref) {
     for (const l of lines.slice(0, 60)) {
-      const m = l.match(/^(betreff|betr\.?|betrifft|bezug)\s*:?\s*(.{4,})$/i);
-      if (m) return tidy(m[2]).slice(0, 120);
+      const m = l.match(/^(betreff|betr\.|betrifft|bezug|betrf\.)\s*:?\s+(.{4,})$|^(betreff|betrifft|bezug)\s*:\s*(.{4,})$/i);
+      if (m) return { text: tidy(m[2] || m[4]).slice(0, 120), sure: true };
     }
     const si = lines.findIndex((l, i) => i < 70 && SALUT.test(l));
     if (si > 0) {
       for (let i = si - 1; i >= Math.max(0, si - 6); i--) {
         const l = lines[i];
-        if (!l) continue;
-        if (l.length < 6 || l.length > 120 || NOISE.test(l)) continue;
+        if (!l || badSubj(l)) continue;
         const dates = findDates(l);
         if (dates.length && l.replace(/[\d.\s]/g, "").length < 12) continue;
         if (/^\d|\d{4,}\s*$/.test(l) && !SUBJ_KW.test(l)) continue;
-        return tidy(l).slice(0, 120);
+        // Einzelne Wörter oder Namen („DUISBURG“, „Max Muster“) und ganze Sätze sind kein Betreff
+        const ws = l.split(/\s+/);
+        if (/\.$/.test(l) && ws.length >= 6 || /\b(Sie|Ihnen|wir|bitte|finden|erfolgen|wurden?)\b/.test(l)) continue;
+        if (!SUBJ_KW.test(l) && !TITLE.test(l) && !(ws.length >= 3 && ws.some(x => /^[a-zäöüß]{2,}$/.test(x)))) continue;
+        return { text: tidy(l).slice(0, 120), sure: true };
       }
+    }
+    // Titelzeile weiter oben, z. B. „Grundsteuerbescheid“, „Zahlungsaufforderung“, „ESIS-Merkblatt“
+    for (const l of lines.slice(0, 45)) {
+      if (!l || l.length > 70 || badSubj(l) || !TITLE.test(l)) continue;
+      let t = tidy(l);
+      if (/^(rechnung|kontoauszug|bescheid)$/i.test(t) && ref && /\d/.test(ref.value)) t += " " + ref.value;
+      return { text: t.slice(0, 120), sure: true };
     }
     for (let i = 0; i < Math.min(lines.length, 45); i++) {
       const l = lines[i];
-      if (!l || l.length > 110 || NOISE.test(l) || !SUBJ_KW.test(l)) continue;
+      if (!l || l.length > 110 || badSubj(l) || !SUBJ_KW.test(l)) continue;
+      if (/\.$/.test(l) && l.split(/\s+/).length >= 6 || /\b(Sie|Ihnen|wir|bitte|finden|erfolgen|wurden?)\b/.test(l)) continue;
       let s = l;
       const km = l.match(SUBJ_KW);
       if (km && km.index > 0 && /\d{5}\s|str\.|straße|,/i.test(l.slice(0, km.index))) s = l.slice(km.index);
@@ -199,12 +222,19 @@
         for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) {
           const n = lines[j];
           if (!n) { if (s.length > l.length) break; else continue; }
-          if (n.length > 45 || SALUT.test(n) || NOISE.test(n) || /^\d{5}\s/.test(n) || /^(herrn?|frau|eheleute|familie|an)\b/i.test(n)) break;
+          if (n.length > 45 || badSubj(n)) break;
           s += " " + n;
           if (s.length > 100) break;
         }
       }
-      return tidy(s).slice(0, 120);
+      return { text: tidy(s).slice(0, 120), sure: false };
+    }
+    // Ersatz: Dokumentart aus dem Text, bei passender Nummer mit Nummer (z. B. „Rechnung 00204049083“)
+    const all = lines.join(" ");
+    const kind = (all.match(/(?<![a-zäöüß])(rechnung|mahnung|zahlungsaufforderung|bescheid|abrechnung|kontoauszug|vertragsbestätigung|bestellbestätigung|auftragsbestätigung|kündigungsbestätigung|vertrag|angebot)(?![a-zäöüß])/i) || [])[1];
+    if (kind) {
+      const k = kind.charAt(0).toUpperCase() + kind.slice(1).toLowerCase();
+      return { text: ref && /rechnung|vertrag|bestell|auftrag|schaden|vorgang|kassenzeichen/i.test(ref.label) ? k + " " + ref.value : k, sure: false };
     }
     return null;
   }
@@ -380,9 +410,9 @@
     const part = splitLetter(nonEmpty);
     const date = findLetterDate(part.all, ctx.today);
     const sender = findSender(part.all, part.all.join("\n"), ctx.senders);
-    const subject = findSubject(lines.filter(l => !l || !isFoot(l)));
     const fromTax = /finanzamt|zollamt|steuer/i.test(sender?.name || "");
     const ref = findRef(part.all, fromTax);
+    const subj = findSubject(lines.filter(l => !l || !isFoot(l)), ref), subject = subj?.text || null;
     const amt = findAmount(part.body);
     const dl = findDeadline(part.body, date, ctx.today, part.all);
     const category = scoreCategory(part.all.join("\n"), ctx.categories, sender?.category);
@@ -391,7 +421,7 @@
       date, sender: sender?.name || null, subject, ref, amount: amt ? amt.value : null, amountKind: amt?.kind || null,
       deadline: dl?.date || null, deadlineKind: dl?.kind || null, deadlineEstimated: !!dl?.estimated,
       category, tags, keySentence: keySentence(lines.filter(l => !l || !isFoot(l))),
-      unsure: { sender: !!sender && !sender.sure, amount: !!amt && !amt.sure, deadline: !!dl?.estimated }
+      unsure: { subject: !!subj && !subj.sure, sender: !!sender && !sender.sure, amount: !!amt && !amt.sure, deadline: !!dl?.estimated }
     };
     r.summary = buildSummary(r);
     return r;

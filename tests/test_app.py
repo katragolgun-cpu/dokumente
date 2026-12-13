@@ -260,6 +260,14 @@ def test_auswertung_streng(p):
     check(r2["summary"].startswith("Kurze Notiz ohne Absender") or r2["summary"] == "", "ohne guten Satz: Betreff – Absender: " + r2["summary"])
     pg.evaluate("t=>{openNew({});applyParsed(Letter.parseLetter(t,parseCtx()),true);drawEditor()}", "Kurze Notiz ohne Absender\nSumme 12,00 €\n"); pg.wait_for_timeout(400)
     check(pg.locator("text=Bitte prüfen").count() >= 2, "Formular zeigt „Bitte prüfen“ bei Absender und Betrag")
+    # Betreff (v47)
+    P = "t=>Letter.parseLetter(t,{today:'2026-11-12',categories:[],senders:[],tags:[]})"
+    r3 = pg.evaluate(P, "Musterverwaltung GmbH\nwww.muster.de/rechnung Max Beispiel 12345 Musterstadt\nBetriebskostenabrechnung 2025\nSehr geehrter Herr Beispiel,\nanbei die Abrechnung.\n")
+    check(r3["subject"] == "Betriebskostenabrechnung 2025" and not r3["unsure"]["subject"], "Betreff ohne abgeschnittenen Wortanfang, keine Webadresse: " + str(r3["subject"]))
+    r4 = pg.evaluate(P, "Stadt Musterstadt\nAmt für Steuern\nGrundsteuerbescheid\nKassenzeichen 123 456\nDie Grundsteuer wird festgesetzt.\n")
+    check(r4["subject"] == "Grundsteuerbescheid", "Titelzeile als Betreff: " + str(r4["subject"]))
+    r5 = pg.evaluate(P, "Muster Telefon GmbH\nRechnungsnummer: 00012345\nIhre Rechnung für den Anschluss mit allen Leistungen im Überblick finden Sie unten im Detail, bitte prüfen\nZu zahlender Betrag 24,99\n")
+    check(r5["subject"] == "Rechnung 00012345" and r5["unsure"]["subject"], "Ersatz aus Dokumentart und Nummer, als unsicher markiert: " + str(r5["subject"]))
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 

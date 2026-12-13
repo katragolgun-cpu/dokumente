@@ -41,7 +41,7 @@ function drawEditor(){
       ${field("Briefdatum","f_date",d.letterDate,"date")}
       ${field("Aktenzeichen / Nummer","f_ref",d.ref,"text","","autocomplete=\"off\"")}
       ${field("Betrag (€)","f_amount",d.amount!=null?String(d.amount).replace(".",","):"","text","",'inputmode="decimal"')}
-    </div>${E.unsure?.sender&&d.sender?`<div class="hint">Absender nur aus der ersten Zeile erkannt. Bitte prüfen.</div>`:""}${E.unsure?.amount&&d.amount!=null?`<div class="hint">Betrag ohne klare Angabe wie „zu zahlen“ erkannt. Bitte prüfen.</div>`:""}<datalist id="dl_senders">${knownSenders().map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
+    </div>${E.unsure?.subject&&d.subject?`<div class="hint">Betreff nur ungefähr erkannt. Bitte prüfen.</div>`:""}${E.unsure?.sender&&d.sender?`<div class="hint">Absender nur aus der ersten Zeile erkannt. Bitte prüfen.</div>`:""}${E.unsure?.amount&&d.amount!=null?`<div class="hint">Betrag ohne klare Angabe wie „zu zahlen“ erkannt. Bitte prüfen.</div>`:""}<datalist id="dl_senders">${knownSenders().map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
     <div class="sec"><h3>Frist</h3><div class="grid2">
       ${field("Frist bis","f_deadline",d.deadline,"date")}
       ${field("Art der Frist","f_dlkind",d.deadlineKind,"text","",'list="dl_kinds" placeholder="z. B. Zahlung"')}
@@ -88,7 +88,7 @@ function applyParsed(p,force){
   if(p.amount!=null&&(force||d.amount==null))d.amount=p.amount;
   if(p.deadline&&(force||!d.deadline)){d.deadline=p.deadline;d.deadlineKind=p.deadlineKind;S.edit.est=p.deadlineEstimated}
   for(const t of p.tags||[])if(!d.tags.some(x=>fold(x)===fold(t)))d.tags.push(t);
-  S.edit.key=p.keySentence;S.edit.amountKind=p.amountKind;S.edit.unsure={sender:!!p.unsure?.sender&&d.sender===p.sender,amount:!!p.unsure?.amount&&d.amount===p.amount};
+  S.edit.key=p.keySentence;S.edit.amountKind=p.amountKind;S.edit.unsure={subject:!!p.unsure?.subject&&d.subject===p.subject,sender:!!p.unsure?.sender&&d.sender===p.sender,amount:!!p.unsure?.amount&&d.amount===p.amount};
   if(force||!d.summary)d.summary=p.summary;
   if(d.deadline&&d.status==="neu")d.status="todo";
 }
