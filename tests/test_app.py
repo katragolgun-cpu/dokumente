@@ -234,6 +234,35 @@ def test_korrekturliste(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_auswertung_streng(p):
+    print("Strengere Auswertung: Fußzeile, Betrag, Frist, Schlagwörter, Kurzinfo")
+    text = ("Musterhaus Versand GmbH\nBeispielweg 1, 12345 Musterstadt\nHerrn\nMax Beispiel\nTeststr. 2\n12345 Musterstadt\n"
+            "Musterstadt, 10.11.2026\nKundennummer: 4711-0815\nRechnung Nr. 2026-99\nSehr geehrter Herr Beispiel,\n"
+            "wir danken Ihnen für Ihre Bestellung und stellen Ihnen folgende Leistungen in Rechnung.\n"
+            "Zu zahlender Betrag: 89,90 €\nBitte überweisen Sie den Betrag bis zum 30.11.2026.\n"
+            "Für jede Mahnung berechnen wir pauschale Mahnkosten von 2,50 €.\nAnsprechpartner: Frau Test, geb. am 15.12.2026\n"
+            "Mit freundlichen Grüßen\nIhr Musterhaus Versand\n"
+            "Sitz der Gesellschaft: Musterstadt, Amtsgericht Musterstadt HRB 12345, Steuer-Nr. 123/456/78901, USt-IdNr. DE123456789\n"
+            "Bankverbindung: Musterbank, IBAN DE00 1234 5678 9012 3456 78, BIC MUSTDEXX\nGeschäftsführer: Erika Muster\n"
+            "Rechnung Rechnung Zahlung Internet Internet Strom Strom Wasser Wasser Gas Gas Miete Miete 2026\n")
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, [doc(1)])
+    r = pg.evaluate("t=>Letter.parseLetter(t,{today:'2026-11-12',categories:[{name:'Rechnung',keywords:[]}],senders:[],tags:['Frist','2026']})", text)
+    check(r["sender"] == "Musterhaus Versand GmbH", "Absender aus dem Briefkopf, nicht „Amtsgericht“: " + str(r["sender"]))
+    check((r["ref"] or {}).get("value") == "4711-0815", "Aktenzeichen ist die Kundennummer, nicht die Steuernummer des Absenders: " + str(r["ref"]))
+    check(r["amount"] == 89.9, "Betrag 89,90, nicht die Mahnkosten: " + str(r["amount"]))
+    check(r["deadline"] == "2026-11-30", "Frist 30.11., nicht das Geburtsdatum: " + str(r["deadline"]))
+    t = r["tags"]
+    check(len(t) <= 5 and "Frist" not in t and "2026" not in t and "Rechnung" not in t and "Mahnung" not in t, "höchstens 5 Schlagwörter, ohne Frist/Jahr/Kategorie: " + str(t))
+    check(r["summary"].startswith("Wir danken Ihnen") and "Frist" not in r["summary"] and "€" not in r["summary"], "Kurzinfo ist ein sauberer Satz: " + r["summary"])
+    check(not r["unsure"]["sender"] and not r["unsure"]["amount"], "Absender und Betrag sicher")
+    r2 = pg.evaluate("t=>Letter.parseLetter(t,{today:'2026-11-12',categories:[],senders:[],tags:[]})", "Kurze Notiz ohne Absender\nSumme 12,00 €\n")
+    check(r2["unsure"]["sender"] and r2["unsure"]["amount"], "unsichere Felder markiert")
+    check(r2["summary"].startswith("Kurze Notiz ohne Absender") or r2["summary"] == "", "ohne guten Satz: Betreff – Absender: " + r2["summary"])
+    pg.evaluate("t=>{openNew({});applyParsed(Letter.parseLetter(t,parseCtx()),true);drawEditor()}", "Kurze Notiz ohne Absender\nSumme 12,00 €\n"); pg.wait_for_timeout(400)
+    check(pg.locator("text=Bitte prüfen").count() >= 2, "Formular zeigt „Bitte prüfen“ bei Absender und Betrag")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_angaben_in_drive(p):
     print("Angaben direkt an den Dateien in Drive")
     docs = [doc(1, tags=["Steuer", "Bescheid"], summary="Kurzinfo eins", deadline="2026-12-01", deadlineKind="Zahlung", status="todo", amount=12.5),
@@ -610,7 +639,7 @@ def test_text_ordnen(p):
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
+        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()

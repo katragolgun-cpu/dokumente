@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v45";
+const APP_VERSION="v46";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;

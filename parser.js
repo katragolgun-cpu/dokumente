@@ -49,6 +49,22 @@
     return String(text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[ \t]+/g, " ").replace(/[|_]{2,}/g, " ").trim());
   }
   const SALUT = /^(sehr geehrte|sehr geehrter|liebe[rs]?\b|hallo\b|guten tag|moin\b|servus\b)/i;
+  const CLOSE = /^(mit freundlichen gr|freundliche gr|viele gr|beste gr|herzliche gr|hochachtungsvoll|mit besten gr)/i;
+  // Fußzeile: Register, Bank, Leitung – zählt nicht für Absender, Aktenzeichen, Betrag, Frist, Schlagwörter (seit v46)
+  const FOOT = /(handelsregister|registergericht|\bhr\s?[ab]\b\s*\d|\bhr[ab]\s*\d|amtsgericht\s+[\wäöüß-]+\s*,?\s*hr|ust\.?[\s-]*id|umsatzsteuer-?id|\bvers\.?\s*steuer|swift|bankverbindung|bankleitzahl|\bblz\b|vorstand\s*:|vorstand\b.*\(vorsitz|aufsichtsrat|geschäftsführ|geschaftsfuhr|sitz der gesellschaft|gläubiger-?id|glaubiger-?id)/i;
+  // Briefteil: ohne Fußzeilen; nach der Grußformel nur noch Fußzeilen-frei, für Betrag/Frist/Absender aber abgeschnitten
+  // IBAN/BIC nur als Fußzeile, wenn die Zeile kein Satz ist (sonst z. B. „Der Rechnungsbetrag … wird vom Konto IBAN … eingezogen“)
+  const isFoot = l => FOOT.test(l) || (/\biban\b|\bbic\b/i.test(l) && !/\b(wird|werden|bitte|überweisen|eingezogen|abgebucht|zahlen)\b/i.test(l));
+  function splitLetter(nonEmpty) {
+    const body = [], tail = [];
+    let closed = false;
+    for (const l of nonEmpty) {
+      if (isFoot(l)) continue;
+      if (!closed && CLOSE.test(l)) closed = true;
+      (closed ? tail : body).push(l);
+    }
+    return { body, tail, all: body.concat(tail) };
+  }
 
   /* ---------- Briefdatum ---------- */
   function findLetterDate(lines, today) {
@@ -62,7 +78,8 @@
         let score = 10 - i * 0.2;
         if (/datum/.test(fold(l))) score += 8;
         if (!rest || /^[a-zäöüß\- ]{2,30},?\s*(den)?$/i.test(rest)) score += 6; // "Duisburg, 13.11.2026" oder nur Datum
-        if (/(bis|vom|seit|ab|auf den|zum|frist|geb\.?|geboren|gueltig|faellig|zeitraum)\s*$/.test(before)) score -= 12;
+        if (/(bis|vom|seit|ab|auf den|zum|frist|gueltig|faellig|zeitraum)\s*$/.test(before)) score -= 12;
+        if (/(geb\.?|geboren)\s*(am)?\s*:?\s*$/.test(before)) score -= 30;
         cands.push({ iso: d.iso, score });
       }
     });
@@ -76,21 +93,21 @@
 
   /* ---------- Absender ---------- */
   const KNOWN = [
-    [/finanzamt\s+[a-zäöüß][\wäöüß]*(?:[\s-][a-zäöüß][\wäöüß]*)?/i, null, "Finanzamt/Steuern", "Finanzamt"],
-    [/hauptzollamt\s+[a-zäöüß][\wäöüß-]*/i, null, "Finanzamt/Steuern", "Hauptzollamt"],
+    [/Finanzamt\s+[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?/, null, "Finanzamt/Steuern", "Finanzamt"],
+    [/Hauptzollamt\s+[A-ZÄÖÜ][a-zäöüß-]+/, null, "Finanzamt/Steuern", "Hauptzollamt"],
     [/bundeszentralamt für steuern/i, "Bundeszentralamt für Steuern", "Finanzamt/Steuern", "Steuern"],
     [/gewoge/i, "GEWOGE Duisburg-Ruhrort eG", "Wohnen/Vermieter", "GEWOGE"],
     [/techem/i, "Techem", "Wohnen/Vermieter", "Techem"],
     [/\bista\b/i, "ista", "Wohnen/Vermieter", "ista"],
-    [/stadtwerke\s+[a-zäöüß][\wäöüß-]*/i, null, "Wohnen/Vermieter", "Stadtwerke"],
+    [/Stadtwerke\s+[A-ZÄÖÜ][a-zäöüß-]+/, null, "Wohnen/Vermieter", "Stadtwerke"],
     [/wirtschaftsbetriebe duisburg/i, "Wirtschaftsbetriebe Duisburg", "Wohnen/Vermieter", "Abfall"],
     [/\baxa\b/i, "AXA", "Versicherung/Bank", "AXA"],
     [/allianz/i, "Allianz", "Versicherung/Bank", "Allianz"],
     [/\bhuk[- ]?coburg|\bhuk\b/i, "HUK-COBURG", "Versicherung/Bank", "HUK"],
     [/\bdevk\b/i, "DEVK", "Versicherung/Bank", "DEVK"],
     [/\bergo\b/i, "ERGO", "Versicherung/Bank", "ERGO"],
-    [/sparkasse\s+[a-zäöüß][\wäöüß-]*/i, null, "Versicherung/Bank", "Sparkasse"],
-    [/volksbank\s+[a-zäöüß][\wäöüß-]*/i, null, "Versicherung/Bank", "Volksbank"],
+    [/Sparkasse\s+[A-ZÄÖÜ][a-zäöüß-]+/, null, "Versicherung/Bank", "Sparkasse"],
+    [/Volksbank\s+[A-ZÄÖÜ][a-zäöüß-]+/, null, "Versicherung/Bank", "Volksbank"],
     [/\bing[- ]diba\b|\bing\b deutschland/i, "ING", "Versicherung/Bank", "ING"],
     [/commerzbank/i, "Commerzbank", "Versicherung/Bank", "Commerzbank"],
     [/postbank/i, "Postbank", "Versicherung/Bank", "Postbank"],
@@ -102,32 +119,54 @@
     [/bundesagentur für arbeit|jobcenter/i, null, "Behörden/Sonstiges", "Arbeitsagentur"],
     [/landesamt für besoldung|\blbv\b/i, "Landesamt für Besoldung und Versorgung NRW", "Behörden/Sonstiges", "Besoldung"],
     [/stadt duisburg/i, "Stadt Duisburg", "Behörden/Sonstiges", "Stadt"],
-    [/amtsgericht\s+[a-zäöüß][\wäöüß-]*/i, null, "Behörden/Sonstiges", "Gericht"],
-    [/telekom/i, "Telekom", "Behörden/Sonstiges", "Telefon/Internet"],
-    [/vodafone/i, "Vodafone", "Behörden/Sonstiges", "Telefon/Internet"],
-    [/\bo2\b|telefónica|telefonica/i, "O2", "Behörden/Sonstiges", "Telefon/Internet"],
-    [/1\s?&\s?1/i, "1&1", "Behörden/Sonstiges", "Telefon/Internet"]
+    [/Amtsgericht\s+[A-ZÄÖÜ][a-zäöüß-]+/, null, "Behörden/Sonstiges", "Gericht"],
+    [/telekom/i, "Telekom", "Behörden/Sonstiges", "Telekom"],
+    [/vodafone/i, "Vodafone", "Behörden/Sonstiges", "Vodafone"],
+    [/\bo2\b|telefónica|telefonica/i, "O2", "Behörden/Sonstiges", "O2"],
+    [/1\s?&\s?1/i, "1&1", "Behörden/Sonstiges", "1&1"],
+    // Weitere häufige Absender (seit v46)
+    [/\bvhv\b/i, "VHV Versicherung", "Versicherung/Bank", "VHV"],
+    [/provinzial/i, "Provinzial Versicherung", "Versicherung/Bank", "Provinzial"],
+    [/württembergische|wuerttembergische/i, "Württembergische", "Versicherung/Bank", "Württembergische"],
+    [/\bverti\b/i, "Verti Versicherung", "Versicherung/Bank", "Verti"],
+    [/\bdbv\b|deutsche beamtenversicherung/i, "DBV Deutsche Beamtenversicherung (AXA)", "Versicherung/Bank", "AXA"],
+    [/wertgarantie/i, "WERTGARANTIE", "Versicherung/Bank", "Wertgarantie"],
+    [/\blbs\b|landesbausparkasse/i, "LBS / Sparkasse", "Versicherung/Bank", "LBS"],
+    [/\baok\b/i, "AOK", "Gesundheit", "AOK"],
+    [/techniker krankenkasse|\btk\b krankenkasse/i, "Techniker Krankenkasse", "Gesundheit", "TK"],
+    [/vivawest/i, "Vivawest", "Wohnen/Vermieter", "Vivawest"],
+    [/vonovia/i, "Vonovia", "Wohnen/Vermieter", "Vonovia"],
+    [/\becowo\b/i, "ecowo GmbH (WEG-Verwaltung)", "Wohnen/Vermieter", "ecowo"],
+    [/\be\.on\b|\beon energie/i, "E.ON Energie Deutschland", "Wohnen/Vermieter", "E.ON"],
+    [/immobilienscout|immoscout/i, "ImmobilienScout24", "Behörden/Sonstiges", "ImmoScout24"],
+    [/check24/i, "CHECK24", "Versicherung/Bank", "CHECK24"],
+    [/fair\s?parken/i, "Fair Parken", "Behörden/Sonstiges", "Fair Parken"],
+    [/itzbund|informationstechnikzentrum bund/i, "ITZBund (Arbeitgeber)", "Behörden/Sonstiges", "ITZBund"],
+    [/xxxlutz/i, "XXXLutz", "Behörden/Sonstiges", "XXXLutz"],
+    [/\bikea\b/i, "IKEA", "Behörden/Sonstiges", "IKEA"],
+    [/media\s?markt|media-saturn/i, "MediaMarkt", "Behörden/Sonstiges", "MediaMarkt"],
+    [/anthropic/i, "Anthropic", "Behörden/Sonstiges", "Anthropic"]
   ];
   const ORG = /\b(gmbh|ag|eg|e\.\s?v\.|kg|mbh|ohg|gbr|se|amt|stadt|versicherung|bank|kasse|verwaltung|gemeinde|kreis|behörde|gericht|schule|kita|kindergarten|universität|genossenschaft|verband|zentrum|praxis|kanzlei|steuerberater)\b/i;
   const tidy = s => String(s || "").replace(/^[^A-Za-zÄÖÜäöüß0-9]+|[^A-Za-zÄÖÜäöüß0-9.)]+$/g, "").replace(/\s+/g, " ").trim();
   const titleCase = s => s.replace(/\b([a-zäöüß])([\wäöüß]*)/gi, (m, a, b) => a.toUpperCase() + b.toLowerCase());
 
   function findSender(lines, text, senders) {
-    const head = lines.slice(0, 25).join("\n");
-    for (const scope of [head, text]) {
-      for (const [rx, name, cat, tag] of KNOWN) {
-        const m = scope.match(rx);
-        if (m) return { name: name || titleCase(tidy(m[0])).replace(/-([a-z])/g, (x, c) => "-" + c.toUpperCase()), category: cat, tag };
-      }
+    // Nur der Briefkopf (ohne Fußzeilen): bekannte Absender, dann eigene Absender, dann Zeile mit GmbH/Amt/…
+    const headL = lines.slice(0, 25), head = headL.join("\n");
+    for (const [rx, name, cat, tag] of KNOWN) {
+      const m = head.match(rx);
+      if (m) return { name: name || tidy(m[0]), category: cat, tag, sure: true };
     }
-    const ft = fold(text);
-    for (const s of senders || []) if (s && s.length >= 4 && ft.includes(fold(s))) return { name: s, category: null, tag: null };
+    const fh = fold(head);
+    for (const s of senders || []) if (s && s.length >= 4 && fh.includes(fold(s))) return { name: s, category: null, tag: null, sure: true };
     for (const l of lines.slice(0, 15)) {
-      if (l.length < 4 || l.length > 70 || SALUT.test(l)) continue;
-      if (ORG.test(l)) return { name: tidy(l.split(/\s[·•|]\s|,\s(?=\d{5})/)[0]).slice(0, 60), category: null, tag: null };
+      if (l.length < 4 || l.length > 70 || SALUT.test(l) || /^(herrn?|frau|eheleute|familie)\b/i.test(l)) continue;
+      if (ORG.test(l) && /[a-zäöüß]{3}/.test(l)) return { name: tidy(l.split(/\s[·•|]\s|,\s(?=\d{5})/)[0]).slice(0, 60), category: null, tag: null, sure: true };
     }
-    const first = lines.find(l => /[a-zäöüß]{3}/i.test(l) && l.length <= 60);
-    return first ? { name: tidy(first).slice(0, 60), category: null, tag: null } : null;
+    const SKIP = /^(herrn?|frau|eheleute|familie|seite\s+\d|tel|fax|e-?mail|name\b|rechnungsadresse|lieferadresse|kunde|datum)\b|katrag/i;
+    const first = lines.find(l => /[a-zäöüß]{3}/i.test(l) && l.length <= 60 && !SKIP.test(l) && (l.match(/[A-Za-zÄÖÜäöüß]/g) || []).length / l.length > 0.6);
+    return first ? { name: tidy(first).slice(0, 60), category: null, tag: null, sure: false } : null;
   }
 
   /* ---------- Betreff ---------- */
@@ -172,9 +211,11 @@
 
   /* ---------- Aktenzeichen / Kundennummer ---------- */
   const REF_RX = /(aktenzeichen|az\.|geschäftszeichen|steuernummer|steuer-nr\.?|st\.-?nr\.?|kundennummer|kunden-nr\.?|vertragsnummer|vertrags-nr\.?|versicherungsnummer|vers\.-?nr\.?|mitgliedsnummer|rechnungsnummer|rechnungs-nr\.?|kassenzeichen|vorgangsnummer|mietvertragsnummer|objektnummer|beitragsnummer|kindergeldnummer|ihr zeichen|unser zeichen)\s*[:.]?\s*([A-Z0-9][A-Z0-9/.\- ]{2,30}[A-Z0-9])/i;
-  function findRef(lines) {
+  function findRef(lines, fromTax) {
     for (const l of lines.slice(0, 80)) {
       const m = l.match(REF_RX);
+      // Steuernummer nur bei Briefen vom Finanzamt; sonst ist es die des Absenders (seit v46)
+      if (m && !fromTax && /^(steuer|st\.)/i.test(m[1])) continue;
       if (m && /\d/.test(m[2])) {
         const label = m[1].replace(/\.$/, "");
         const val = m[2].split(/\s{2,}|\s(?=[A-ZÄÖÜa-zäöü]{4,})/)[0].trim();
@@ -186,22 +227,25 @@
 
   /* ---------- Betrag ---------- */
   const AMT_STRONG = /(zu zahlen|zahlbetrag|rechnungsbetrag|gesamtbetrag|endbetrag|nachzahlung|erstattung|erstattungsbetrag|guthaben|rückzahlung|offener betrag|fälliger betrag|bitte überweisen|abschlag|monatsbeitrag|jahresbeitrag|gesamtsumme)/i;
-  const AMT_WEAK = /(\bbetrag\b|\bsumme\b|\bbeitrag\b|\bgesamt\b|\bmiete\b)/i;
+  const AMT_WEAK = /(\bbetrag\b|\bsumme\b|\bbeitrag\b|\bgesamt\b|\bmiete\b|in höhe von)/i;
   const MONEY = /(-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2})\s*(€|eur\b|euro\b)?/gi;
+  // Kleingedrucktes: keine Beträge daraus (seit v46)
+  const AMT_BAD = /(mahnkosten|mahngebühr|mahngebuhr|mahnschreiben|je mahnung|pro mahnung|pauschal|freibetrag|pauschbetrag|anrechnungsfrei|werbungskosten|versandkosten|postalisch|porto|bis zu|höchstens|hochstens|maximal|mindestens|selbstbeteiligung|selbstbehalt)/i;
   function findAmount(lines) {
     let best = null;
     lines.forEach((l, i) => {
+      if (AMT_BAD.test(l) || AMT_BAD.test(lines[i - 1] || "") && !/\d,\d{2}/.test(lines[i - 1] || "")) return;
       const strong = AMT_STRONG.test(l), weak = AMT_WEAK.test(l);
       if (!strong && !weak) return;
       const ms = [...l.matchAll(MONEY)];
       if (!ms.length) return;
       const hasCur = ms.some(m => m[2]) || /€|eur/i.test(l) || /€|eur/i.test(lines[i + 1] || "");
-      if (!hasCur) return;
+      if (!hasCur && !strong) return;
       const m = ms[ms.length - 1];
       const v = +m[1].replace(/\./g, "").replace(",", ".");
       if (!(Math.abs(v) > 0)) return;
       const score = (strong ? 10 : 3) - i * 0.01;
-      if (!best || score > best.score) best = { value: Math.abs(v), score, kind: /erstattung|guthaben|rückzahlung/i.test(l) ? "Erstattung" : null };
+      if (!best || score > best.score) best = { value: Math.abs(v), score, sure: strong, kind: /erstattung|guthaben|rückzahlung/i.test(l) ? "Erstattung" : null };
     });
     return best;
   }
@@ -217,14 +261,15 @@
     return "Frist";
   }
   const DL_RX = /(bis\s+(?:spätestens\s+)?(?:zum|am)?|spätestens\s+(?:am|bis(?:\s+zum)?)?|fällig\s+(?:am|zum)|zahlbar\s+(?:bis|am)|frist\w*\s+(?:endet|läuft)\s+(?:am|ab)?|einzureichen\s+bis|bis\s+einschließlich|termin\s*:|zahlungsziel\s*:?|fälligkeit\s*:?|fällig\s*:?)\s*$/i;
-  function findDeadline(lines, letterDate, today) {
-    const text = lines.join("\n");
+  function findDeadline(lines, letterDate, today, relLines) {
+    const text = (relLines || lines).join("\n");
     const floor = letterDate || (today ? addDays(today, -60) : "1990-01-01");
     const found = [];
     lines.forEach((l, i) => {
       for (const d of findDates(l)) {
         if (d.iso < floor) continue;
         const before = l.slice(Math.max(0, d.idx - 45), d.idx);
+        if (/geb\.?\s*(am)?\s*:?\s*$|geboren\s*(am)?\s*:?\s*$/i.test(before)) continue;
         if (DL_RX.test(before)) {
           const ctx = (lines[i - 1] || "") + " " + l + " " + (lines[i + 1] || "");
           found.push({ date: d.iso, kind: deadlineKind(ctx), estimated: false });
@@ -278,19 +323,24 @@
     ["Miete", /\bmiete\b|mietvertrag|mieterhöhung/i], ["Vertrag", /\bvertrag\b|vertragsänderung/i], ["Kündigung", /kündigung/i],
     ["Beitrag", /beitragsanpassung|beitragserhöhung|\bbeitrag\b/i], ["Kindergeld", /kindergeld/i], ["Rente", /\brente\b|rentenversicherung/i],
     ["Kita", /\bkita\b|kindertagesstätte|kindergarten/i], ["Schule", /\bschule\b/i], ["Strom", /\bstrom\b/i], ["Gas", /\bgas\b|erdgas/i],
-    ["Wasser", /\bwasser\b/i], ["Internet/Telefon", /internet|mobilfunk|festnetz|dsl\b/i], ["Konto", /kontoauszug|girokonto/i],
+    ["Wasser", /\bwasser\b/i], ["Internet", /internetanschluss|internet-?tarif|mobilfunk|festnetz|\bdsl\b|kabelanschluss/i], ["Konto", /kontoauszug|girokonto/i],
     ["Kredit", /kredit|darlehen/i], ["Änderung", /(?<![a-zäöüß])änderung|anpassung|umstellung|umstellen|geändert/i], ["Termin", /\btermin\b|einladung/i],
     ["Wohnung", /wohnung|wohneigentum|wohnungseigentum/i], ["Versicherung", /versicherung/i]
   ];
-  function findTags(text, sender, deadline, known) {
-    const tags = [];
-    const add = t => { if (t && !tags.some(x => fold(x) === fold(t))) tags.push(t); };
+  // Höchstens 5; Briefart zuerst (einmal genügt), Themen erst ab zwei Nennungen; nie Kategorie, Jahreszahl oder „Frist“ (seit v46)
+  const TAG_TYPES = new Set(["Bescheid", "Rechnung", "Mahnung", "Einspruch möglich", "Zahlung", "Erstattung", "Kündigung", "Vertrag", "Grundsteuer", "Einkommensteuer", "Kindergeld"]);
+  const MAX_TAGS = 5;
+  function findTags(text, sender, deadline, known, categories) {
+    const tags = [], cats = new Set((categories || []).map(c => fold(c.name || c)));
+    const add = t => { if (!t || tags.length >= MAX_TAGS || /^\d{4}$/.test(t) || fold(t) === "frist" || cats.has(fold(t))) return;
+      if (!tags.some(x => fold(x) === fold(t))) tags.push(t); };
     if (sender?.tag) add(sender.tag);
-    for (const [t, rx] of TAG_RULES) if (rx.test(text)) add(t);
-    if (deadline) add("Frist");
+    const count = rx => (text.match(new RegExp(rx.source, rx.flags.includes("g") ? rx.flags : rx.flags + "g")) || []).length;
+    for (const [t, rx] of TAG_RULES) if (TAG_TYPES.has(t) && rx.test(text)) add(t);
+    for (const [t, rx] of TAG_RULES) if (!TAG_TYPES.has(t) && count(rx) >= 2) add(t);
     const ft = " " + fold(text).replace(/[^a-z0-9]+/g, " ") + " ";
-    for (const k of known || []) { const kk = fold(k).replace(/[^a-z0-9]+/g, " ").trim(); if (kk.length >= 3 && ft.includes(" " + kk + " ")) add(k); }
-    return tags.slice(0, 10);
+    for (const k of known || []) { const kk = fold(k).replace(/[^a-z0-9]+/g, " ").trim(); if (kk.length >= 4 && ft.includes(" " + kk + " ")) add(k); }
+    return tags;
   }
 
   /* ---------- Kernsatz für die Kurzinfo ---------- */
@@ -305,40 +355,43 @@
       if (t.length >= 30) sents.push(t);
       if (sents.length >= 5) break;
     }
+    // Zeichensalat verwerfen: zu wenig Wörter aus Buchstaben (seit v46)
+    const clean = t => { const w = t.split(/\s+/), ok = w.filter(x => /^[(„"]?[A-Za-zÄÖÜäöüß][a-zäöüß-]*[.,:;!?)“"]?$/.test(x)).length; return w.length >= 5 && ok / w.length >= 0.75; };
+    for (let i = sents.length - 1; i >= 0; i--) if (!clean(sents[i])) sents.splice(i, 1);
     if (!sents.length) return null;
     const key = sents.find(t => /teilen ihnen|mitteilen|informieren|bitten sie|erhalten sie|möchten wir|wir haben|hiermit|wird .* (erhöht|geändert|angepasst|umgestellt)/i.test(t)) || sents[0];
-    const t = key.charAt(0).toUpperCase() + key.slice(1);
+    const k2 = key.replace(/^(sehr geehrte[rs]?|liebe[rs]?|hallo|guten tag)\b[^,]{0,60},\s*/i, "");
+    const t = k2.charAt(0).toUpperCase() + k2.slice(1);
     return t.length > 240 ? t.slice(0, 237).replace(/\s\S*$/, "") + " …" : t;
   }
 
   function eurStr(v) { return v.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " €"; }
 
+  // Kurzinfo: ein sauberer Satz aus dem Brief, sonst „Betreff – Absender (Datum)“; Frist, Betrag und Aktenzeichen stehen in eigenen Feldern (seit v46)
   function buildSummary(r) {
-    const out = [];
-    let head = [r.sender, r.subject].filter(Boolean).join(": ");
-    if (head) out.push(head + (r.date ? " vom " + dfmt(r.date) : "") + ".");
-    if (r.keySentence) out.push(r.keySentence);
-    if (r.deadline) out.push(`Frist (${r.deadlineKind}): ${dfmt(r.deadline)}${r.deadlineEstimated ? ", geschätzt – bitte prüfen" : ""}.`);
-    if (r.amount != null) out.push(`${r.amountKind || "Betrag"}: ${eurStr(r.amount)}.`);
-    if (r.ref) out.push(`${r.ref.label}: ${r.ref.value}.`);
-    return out.join("\n");
+    if (r.keySentence) return r.keySentence;
+    const head = [r.subject, r.sender].filter(Boolean).join(" – ");
+    return head ? head + (r.date ? " (" + dfmt(r.date) + ")" : "") : "";
   }
 
   function parseLetter(text, ctx = {}) {
     const lines = cleanLines(text);
     const nonEmpty = lines.filter(Boolean);
-    const date = findLetterDate(nonEmpty, ctx.today);
-    const sender = findSender(nonEmpty, nonEmpty.join("\n"), ctx.senders);
-    const subject = findSubject(lines);
-    const ref = findRef(nonEmpty);
-    const amt = findAmount(nonEmpty);
-    const dl = findDeadline(nonEmpty, date, ctx.today);
-    const category = scoreCategory(nonEmpty.join("\n"), ctx.categories, sender?.category);
-    const tags = findTags(nonEmpty.join("\n"), sender, dl, ctx.tags);
+    const part = splitLetter(nonEmpty);
+    const date = findLetterDate(part.all, ctx.today);
+    const sender = findSender(part.all, part.all.join("\n"), ctx.senders);
+    const subject = findSubject(lines.filter(l => !l || !isFoot(l)));
+    const fromTax = /finanzamt|zollamt|steuer/i.test(sender?.name || "");
+    const ref = findRef(part.all, fromTax);
+    const amt = findAmount(part.body);
+    const dl = findDeadline(part.body, date, ctx.today, part.all);
+    const category = scoreCategory(part.all.join("\n"), ctx.categories, sender?.category);
+    const tags = findTags(part.body.filter(l => !AMT_BAD.test(l)).join("\n"), sender, dl, ctx.tags, ctx.categories);
     const r = {
       date, sender: sender?.name || null, subject, ref, amount: amt ? amt.value : null, amountKind: amt?.kind || null,
       deadline: dl?.date || null, deadlineKind: dl?.kind || null, deadlineEstimated: !!dl?.estimated,
-      category, tags, keySentence: keySentence(lines)
+      category, tags, keySentence: keySentence(lines.filter(l => !l || !isFoot(l))),
+      unsure: { sender: !!sender && !sender.sure, amount: !!amt && !amt.sure, deadline: !!dl?.estimated }
     };
     r.summary = buildSummary(r);
     return r;
