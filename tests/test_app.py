@@ -285,6 +285,8 @@ def test_einstellungen(p):
     dr = FakeDrive(files); b, pg, errs = run(p, dr, docs)
     pg.click("#btnSettings"); pg.wait_for_timeout(500)
     check(pg.locator("text=Import aus Drive und Gmail").count() == 0, "Import-Bereich entfernt")
+    swv = re.search(r'const VERSION = "(v\d+)"', open(os.path.join(ROOT, "sw.js")).read()).group(1)
+    check(pg.evaluate("APP_VERSION") == swv and pg.locator("text=Version " + swv).count() == 1, "Version %s angezeigt, passt zu sw.js" % swv)
     check(pg.locator("[data-act=ren]").count() == 2, "Kategorien als Liste")
     pg.click("[data-act=ren][data-i='0']"); pg.wait_for_timeout(300)
     pg.fill("#rnName", "Steuern"); pg.click("[data-act=ok]"); pg.wait_for_timeout(300)

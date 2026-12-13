@@ -27,7 +27,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 - Google-Anmeldung per OAuth-Token-Flow im Browser (`GOOGLE_CLIENT_ID` in `index.html`, Cloud-Projekt 592336920931). Voller Drive-Zugriff (`drive`, seit v14 für Eingang und Kategorie-Ordner) und `calendar.events`. Der einmalige Import aus Drive und Gmail ist seit v28 entfernt. Bewusst kein Anmeldefenster (Google Identity Services): der stille Neu-Login im Hintergrund braucht die Weiterleitung. Umsortieren per Liste `dokumente-umsortieren.json` (siehe Konzept Punkt 14).
 
 ## Regeln für Änderungen
-- Bei jeder Änderung an App-Dateien `VERSION` in `sw.js` um eins erhöhen (z. B. `v12` -> `v13`). Sonst bekommt das Handy das Update nicht.
+- Bei jeder Änderung an App-Dateien `VERSION` in `sw.js` und `APP_VERSION` in `js/basis.js` gleich um eins erhöhen (z. B. `v12` -> `v13`). Sonst bekommt das Handy das Update nicht. `APP_VERSION` steht unten in den Einstellungen; ein Test prüft, dass beide gleich sind.
 - Stil im bestehenden Code beibehalten: kompaktes Vanilla-JS, Hilfsfunktionen `$`, `esc`, `fold`, `dfmt`, Zustand in `S`, Anzeige über `render()`.
 - Benutzer-Texte auf Deutsch, kurz und klar.
 - Bausteine: Schnellfilter `#stGroup` (Alle/Offen/Erledigt, `QUICK`), Split-Button `#fabWrap` (Eingang + Menü `#addMenu`: In Drive scannen = Ordner „0 Eingang“ in Drive öffnen, PDF vom Handy), schwebende Werkzeugleiste `#viewBar` in der Ansicht (Öffnen, Erledigt/Wieder offen, Teilen, Bearbeiten; Text kopieren steht unter „Erkannter Text“), gewellte Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
