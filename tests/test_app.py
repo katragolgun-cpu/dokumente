@@ -114,7 +114,7 @@ def doc(i, **k):
          "updatedAt": "2026-01-01T00:00:00Z"}
     d["name"] = "%s_Absender_%d_Betreff_%d.pdf" % (d["letterDate"], i, i); d.update(k); return d
 
-def run(p, drive, docs, settings=None, today_snapshot=True):
+def run(p, drive, docs, settings=None, today_snapshot=True, flat=True):
     b = p.chromium.launch(); c = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, service_workers="block")
     c.route(re.compile(r"https://(www|cdn)\.(googleapis|jsdelivr)\.(com|net)/.*"), drive)
     pg = c.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -124,7 +124,31 @@ def run(p, drive, docs, settings=None, today_snapshot=True):
       localStorage.setItem('gscope','https://www.googleapis.com/auth/drive');await idb();for(const d of docs)await dbPut('docs',d);
       await dbPut('meta',{key:'settings',...DEFAULT_SETTINGS,...st,...(snap?{lastSnapshot:today()}:{})})}""", [docs, st, today_snapshot])
     pg.reload(); pg.wait_for_timeout(2500)
+    if flat: pg.evaluate("S.open.jahr=[...new Set(S.docs.map(d=>docDate(d).slice(0,4)))];render()")  # ältere Tests: alle Jahre offen
     return b, pg, errs
+
+
+def test_start_nach_jahr(p):
+    print("Start: nach Jahr gruppiert, nur aktuelles Jahr offen")
+    y = str(__import__("datetime").date.today().year)
+    docs = [doc(1, letterDate=y + "-01-05"), doc(2, letterDate=y + "-02-05"), doc(3), doc(4, letterDate="2023-05-05")]
+    files = FOLDERS + [{"id": "D%d" % i, "name": d["name"], "parents": ["C_AUTO24"]} for i, d in zip(range(1, 5), docs)]
+    dr = FakeDrive(files); b, pg, errs = run(p, dr, docs, flat=False)
+    check(pg.evaluate("S.group") == "jahr", "Gruppierung Jahr beim Start")
+    check(pg.locator(".grp").count() == 3, "drei Jahresgruppen")
+    check(pg.get_attribute(".grp >> nth=0", "aria-expanded") == "true" and pg.inner_text(".grp >> nth=0").startswith(y), "aktuelles Jahr oben und offen")
+    check(pg.locator(".card").count() == 2, "nur Briefe des aktuellen Jahres sichtbar")
+    check(pg.locator("#actChips").is_hidden() and pg.locator("#fBadge").is_hidden(), "Jahr zählt nicht als Filter")
+    pg.evaluate("S.group='absender';render()")
+    check(pg.locator("#actChips .chip[data-f=group]").count() == 1, "andere Gruppierung als Filter-Chip")
+    pg.click("#actChips .chip[data-f=group]"); pg.wait_for_timeout(200)
+    check(pg.evaluate("S.group") == "jahr", "Chip entfernen führt zu Jahr")
+    pg.evaluate("S.group='kategorie';resetFilter();render()")
+    check(pg.evaluate("S.group") == "jahr", "Zurücksetzen führt zu Jahr")
+    pg.evaluate("S.group='absender';toggleGrp('x')"); pg.reload(); pg.wait_for_timeout(2500)
+    check(pg.evaluate("S.group") == "jahr" and pg.locator(".card").count() == 2, "nach Neustart wieder Jahr, aktuelles Jahr offen")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
 
 def test_start_und_abgleich(p):
     print("Start und Abgleich")
@@ -647,7 +671,7 @@ def test_text_ordnen(p):
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
+        for t in [test_start_nach_jahr, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()

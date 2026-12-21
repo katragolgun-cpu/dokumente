@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v47";
+const APP_VERSION="v48";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -38,7 +38,7 @@ const DEFAULT_CATEGORIES=[
 const DEFAULT_SETTINGS={categories:DEFAULT_CATEGORIES,soonDays:14,calOn:false,remindDays:3,lastBackup:null};
 const STATUS={neu:"Neu",todo:"Zu erledigen",erledigt:"Erledigt"};
 const STATUS_CLS={neu:"s-neu",todo:"s-todo",erledigt:"s-ok"};
-const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"keine",open:{},q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
+const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"jahr",open:{jahr:[String(new Date().getFullYear())]},q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -100,8 +100,8 @@ async function thumbUrl(d){
 }
 /* ================= Gruppierung ================= */
 const GROUPS=[["keine","Keine"],["kategorie","Kategorie"],["absender","Absender"],["jahr","Jahr"],["status","Status"],["vorgang","Vorgang"]];
-try{const g=JSON.parse(localStorage.getItem("grp")||"null");if(g&&GROUPS.some(x=>x[0]===g.mode)){S.group=g.mode;S.open=g.open||{}}}catch{}
-function saveGrp(){try{localStorage.setItem("grp",JSON.stringify({mode:S.group,open:S.open}))}catch{}}
+// Start immer nach Jahr gruppiert, nur das aktuelle Jahr offen (seit v48); Wahl gilt bis zum Schließen der App
+try{localStorage.removeItem("grp")}catch{}
 // Absender grob vereinheitlichen: Groß-/Kleinschreibung, Satzzeichen, Rechtsformen ignorieren
 const LEGAL=new Set(["gmbh","mbh","ag","kg","kgaa","ohg","gbr","ug","se","ev","eg","co","und","haftungsbeschraenkt","vvag","ltd","inc"]);
 function senderTokens(n){return fold(n).replace(/e\.\s*v\./g," ev ").replace(/&/g," und ").split(/[^a-z0-9]+/).filter(t=>t&&!LEGAL.has(t))}
@@ -135,7 +135,7 @@ function groupRows(rows){
   return out;
 }
 const isGrpOpen=k=>!!S.q||(S.open[S.group]||[]).includes(k);
-function toggleGrp(k){const l=new Set(S.open[S.group]||[]);l.has(k)?l.delete(k):l.add(k);S.open[S.group]=[...l];saveGrp();render()}
+function toggleGrp(k){const l=new Set(S.open[S.group]||[]);l.has(k)?l.delete(k):l.add(k);S.open[S.group]=[...l];render()}
 function selectGrp(k){
   const g=(S.groups||[]).find(x=>x.key===k);if(!g)return;const ids=g.docs.map(d=>d.id);
   if(!S.sel)startSel(null);
@@ -174,7 +174,7 @@ function render(){
   const stF=(sts.find(s=>s[0]===S.status)||sts[0])[2];
   const stL=(sts.find(s=>s[0]===S.status)||sts[0])[1],grL=(GROUPS.find(g=>g[0]===S.group)||GROUPS[0])[1];
   const quick=QUICK.some(q=>q[0]===S.status);
-  const nAct=(!quick)+(S.cat!=="alle")+(S.group!=="keine");
+  const nAct=(!quick)+(S.cat!=="alle")+(S.group!=="jahr");
   $("#fBadge").hidden=!nAct;$("#fBadge").textContent=nAct;$("#btnFilter").setAttribute("aria-pressed",String(!!nAct));
   // Zeile mit aktiven Filtern (Start: alle Briefe): Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
   $("#actChips").hidden=!!S.q||!!S.sel||!nAct;
@@ -183,7 +183,7 @@ function render(){
   $("#actChips").innerHTML=(quick?""
       :`<button type="button" class="chip on" data-f="status" aria-label="Status ${stL} entfernen">${stL}<span class="c">${cnt(stF)}</span><span class="x" aria-hidden="true">×</span></button>`)
     +(S.cat!=="alle"?`<button type="button" class="chip on" data-f="cat" aria-label="Kategorie ${esc(S.cat)} entfernen">${esc(S.cat)}<span class="x" aria-hidden="true">×</span></button>`:"")
-    +(S.group!=="keine"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung entfernen">Nach ${grL}<span class="x" aria-hidden="true">×</span></button>`:"");
+    +(S.group!=="jahr"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung zurücksetzen">${S.group==="keine"?"Ohne Gruppierung":"Nach "+grL}<span class="x" aria-hidden="true">×</span></button>`:"");
   if($("#fpBody"))$("#fpBody").innerHTML=filterBody(all,cnt,stF);
   // Liste
   let rows=all.filter(d=>(S.q?true:stF(d))&&(S.cat==="alle"||d.category===S.cat)&&matchQ(d,S.q));
@@ -222,7 +222,7 @@ function filterBody(all,cnt,stF){
    <div class="sec fsec"><h3>Kategorie</h3><div class="chips fwrap">${cats.map(c=>`<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${S.cat===c}">${c==="alle"?"Alle":esc(c)}<span class="c">${cnt(d=>(c==="alle"||d.category===c)&&stF(d))}</span></button>`).join("")}</div></div>
    <div class="sec fsec"><h3>Gruppieren</h3><div class="chips fwrap">${GROUPS.map(([k,l])=>`<button type="button" class="chip" data-group="${k}" aria-pressed="${S.group===k}">${l}</button>`).join("")}</div></div>`;
 }
-function resetFilter(){S.status="alle";S.cat="alle";S.group="keine";saveGrp()}
+function resetFilter(){S.status="alle";S.cat="alle";S.group="jahr"}
 function openFilter(){
   sheet("Filter",`<div id="fpBody"></div>`,`<button type="button" class="btn link" data-fp="reset">Zurücksetzen</button><button type="button" class="btn primary" data-fp="done">Fertig</button>`);
   const host=$("#scrim");
@@ -232,14 +232,14 @@ function openFilter(){
     if(b.dataset.fp==="reset")resetFilter();
     else if(b.dataset.status)S.status=b.dataset.status;
     else if(b.dataset.cat)S.cat=b.dataset.cat;
-    else if(b.dataset.group){S.group=b.dataset.group;saveGrp()}
+    else if(b.dataset.group)S.group=b.dataset.group;
     render()});
   render();
 }
 $("#btnFilter").addEventListener("click",()=>openFilter());
 $("#actChips").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;const f=b.dataset.f;
   if(f==="open")return openFilter();
-  if(f==="cat")S.cat="alle";else if(f==="group"){S.group="keine";saveGrp()}else if(f==="status")S.status="alle";
+  if(f==="cat")S.cat="alle";else if(f==="group")S.group="jahr";else if(f==="status")S.status="alle";
   render()});
 /* Mehrfachauswahl: langes Drücken startet die Auswahl, danach Antippen zum Hinzufügen/Entfernen */
 const LP={t:null,x:0,y:0,fired:false};
