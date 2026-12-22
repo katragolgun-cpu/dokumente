@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v50";
+const APP_VERSION="v51";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -57,8 +57,6 @@ function toast(msg,act){const t=$("#toast");t.textContent=msg;
     b.addEventListener("click",()=>{clearTimeout(toast.t);t.hidden=true;act.fn()});t.appendChild(b)}
   t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,act?6000:2600)}
 // Eingang-Leiste oben, wenn Scans warten
-function updateInBar(){const b=$("#inBar");if(!b)return;const n=S.inbox?.length||0;
-  b.hidden=!n||!!S.q||!!S.sel;$("#fabWrap").hidden=!b.hidden||!!S.sel;if($("#fabWrap").hidden)closeAddMenu();$("#inBarT").textContent=n===1?"1 neuer Scan wartet":`${n} neue Scans warten`}
 const catNames=()=>S.settings.categories.map(c=>c.name);
 const docDate=d=>d.letterDate||(d.createdAt||"").slice(0,10)||today();
 const live=()=>S.docs.filter(d=>!S.deleted[d.id]);
@@ -136,10 +134,15 @@ function sectionsHtml(rows,keyOf,nameOf){
 const yearOf=d=>docDate(d).slice(0,4);
 const byYear=rows=>sectionsHtml(rows,yearOf,y=>y||"Ohne Datum");
 const allSelected=g=>!!S.sel&&g.docs.every(d=>S.sel.has(d.id));
+// Erste Seite als Bild; ohne Vorschaubild angedeutete Textzeilen
+function pageImg(d){const u=thumbCache.get(d.thumbId);return d.thumbId?`<img alt="" ${u?`src="${u}"`:`data-thumb="${d.thumbId}"`}>`:`<span class="noimg"><i></i><i></i><i></i><i></i><i></i></span>`}
+async function loadThumbs(root){for(const img of root.querySelectorAll("img[data-thumb]")){
+  const u=await thumbUrl({thumbId:img.dataset.thumb});if(u)img.src=u;else img.outerHTML=pageImg({});img.removeAttribute("data-thumb")}}
+function pcardHtml(d){const on=S.sel?.has(d.id);
+  return `<button type="button" class="pcard${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}><span class="pg">${pageImg(d)}${d.fav?`<span class="fav on">${ICON_STAR}<span class="vh">Favorit</span></span>`:""}</span><span class="snd">${esc(d.sender||"Unbekannter Absender")}</span><span class="dt">${dshort(docDate(d))}</span></button>`}
 function homeHtml(rows){
-  const cur=S.groups[0]?.key;
-  return `<h2 class="lh">Neueste Briefe</h2>${segHtml(rows.slice(0,N_NEW))}<h2 class="lh">Alle Jahre</h2><div class="tiles">${S.groups.map(g=>
-    `<button type="button" class="tile${g.key===cur?" cur":""}${allSelected(g)?" allsel":""}" data-grp="${esc(g.key)}"><span class="gn">${esc(g.name||"Ohne Datum")}</span><span class="c">${grpSub(g.docs)}</span></button>`).join("")}</div>`;
+  return `<h2 class="lh">Zuletzt</h2><div class="pcards">${rows.slice(0,N_NEW).map(pcardHtml).join("")}</div><h2 class="lh">Archiv</h2><div class="years">${S.groups.map(g=>
+    `<button type="button" class="tile${allSelected(g)?" allsel":""}" data-grp="${esc(g.key)}"><span class="gn">${esc(g.name||"Ohne Datum")}</span><span class="c">${grpSub(g.docs)}</span>${ICON_CHEV}</button>`).join("")}</div>`;
 }
 function yearHtml(rows){
   return `<div class="yhead"><button type="button" class="iconbtn" data-year="back" aria-label="Zurück zur Startseite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h2>${esc(S.year||"Ohne Datum")}</h2><span class="c">${rows.length?grpSub(rows):""}</span></div>`
@@ -166,14 +169,12 @@ function selectGrp(k){
 const BTN_X=`<button type="button" class="iconbtn xbtn" data-act="close" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
 const ICON_CHEV=`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`;
 const ICON_STAR=`<svg class="star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>`;
-// Kreis mit Anfangsbuchstaben; Farbton fest je Kategorie
-const catTone=c=>{let h=0;for(const ch of String(c||""))h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)%4};
 // Kurzes Datum im laufenden Jahr und in der Jahresansicht, sonst mit Jahr
 function dshort(s){if(!s)return "";const y=s.slice(0,4);return y===S.year||y===today().slice(0,4)?`${+s.slice(8,10)}. ${MONTHS[+s.slice(5,7)-1]?.slice(0,3)||""}${MONTHS[+s.slice(5,7)-1]?.length>4?".":""}`:dfmt(s)}
 function cardHtml(d){
   const sn=S.q?snippet(d,S.q):"",on=S.sel?.has(d.id),nm=d.sender||"Unbekannter Absender";
   return `<button type="button" class="card${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}>
-      <span class="av tone-${catTone(d.category)}" aria-hidden="true">${esc((/[\p{L}\p{N}]/u.exec(nm)||["?"])[0].toUpperCase())}</span>
+      <span class="pg" aria-hidden="true">${pageImg(d)}</span>
       <span class="body">
         <span class="r1"><span class="snd">${esc(nm)}</span><span class="dt">${dshort(docDate(d))}</span></span>
         <span class="sbj">${esc(d.subject||"Ohne Betreff")}</span>
@@ -191,8 +192,8 @@ function render(){
   $("#fBadge").hidden=!nAct;$("#fBadge").textContent=nAct;$("#btnFilter").setAttribute("aria-pressed",String(!!nAct));
   // Zeile mit aktiven Filtern (Start: alle Briefe): Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
   $("#actChips").hidden=!!S.q||!!S.sel||!nAct;
-  $("#stGroup").hidden=!!S.q||!!S.sel;
-  $("#stGroup").innerHTML=STS.map(([k,l,f])=>`<button type="button" data-qs="${k}" aria-pressed="${S.status===k}">${l}<span class="c">${cnt(f)}</span></button>`).join("");
+  $("#nav").hidden=!!S.sel;document.querySelectorAll("#nav [data-qs]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.qs===S.status)));
+  $("header.top h1").textContent=S.status==="fav"?"Favoriten":"Dokumente";$("header.top").hidden=S.year!==null&&!S.q;
   $("#actChips").innerHTML=""
     +(S.cat!=="alle"?`<button type="button" class="chip on" data-f="cat" aria-label="Kategorie ${esc(S.cat)} entfernen">${esc(S.cat)}<span class="x" aria-hidden="true">×</span></button>`:"")
     +(S.group!=="jahr"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung zurücksetzen">${S.group==="keine"?"Ohne Gruppierung":"Nach "+grL}<span class="x" aria-hidden="true">×</span></button>`:"");
@@ -203,7 +204,7 @@ function render(){
   if(S.year!==null&&S.group==="jahr"&&!S.q)rows=rows.filter(d=>yearOf(d)===S.year);
   S.shown=rows.map(d=>d.id);
   if(S.sel){const ids=new Set(all.map(d=>d.id));for(const id of [...S.sel])if(!ids.has(id))S.sel.delete(id)}
-  updateSelBar();updateInBar();
+  updateSelBar();
   const list=$("#list");
   if(!all.length){list.innerHTML=`<div class="empty">Noch keine Dokumente.<br>Brief mit dem Drive-Scanner scannen und in „Dokumente/0 Eingang“ speichern. Dann hier auf „Eingang“ tippen.</div>`;return}
   if(!rows.length&&(S.q||S.group!=="jahr"||S.year===null)){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":S.status==="fav"?"Noch keine Favoriten.<br>Stern antippen oder Brief nach rechts wischen.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
@@ -221,10 +222,10 @@ function render(){
       html+=`<div class="gbox"><button type="button" class="grp${allSelected(g)?" allsel":""}" data-grp="${esc(g.key)}" aria-expanded="${open}"><span class="gt"><span class="gn">${esc(g.name)}</span><span class="c">${grpSub(g.docs)}</span></span>${ICON_CHEV}</button>${open?segHtml(g.docs):""}</div>`;
     }
   }
-  list.innerHTML=html;
+  list.innerHTML=html;loadThumbs(list);
 }
 /* ================= Filter (Panel von unten) ================= */
-// Schnellfilter oben (Button Group)
+// Bereiche in der Leiste unten
 const STS=[["alle","Alle",()=>true],["fav","Favoriten",d=>!!d.fav]];
 function filterBody(all,cnt,stF){
   const cats=["alle",...catNames()];
@@ -253,12 +254,12 @@ $("#actChips").addEventListener("click",e=>{const b=e.target.closest("[data-f]")
 const LP={t:null,x:0,y:0,fired:false};
 $("#list").addEventListener("pointerdown",e=>{LP.fired=false;clearTimeout(LP.t);
   const g=e.target.closest("[data-grp]");if(g){LP.x=e.clientX;LP.y=e.clientY;LP.t=setTimeout(()=>{LP.fired=true;selectGrp(g.dataset.grp)},500);return}
-  const b=e.target.closest(".card[data-id]");if(!b||S.sel)return;
+  const b=e.target.closest(".card[data-id],.pcard[data-id]");if(!b||S.sel)return;
   LP.x=e.clientX;LP.y=e.clientY;LP.t=setTimeout(()=>{LP.fired=true;startSel(b.dataset.id)},500)});
 $("#list").addEventListener("pointermove",e=>{if(LP.t&&Math.hypot(e.clientX-LP.x,e.clientY-LP.y)>10){clearTimeout(LP.t);LP.t=null}});
 ["pointerup","pointercancel"].forEach(ev=>$("#list").addEventListener(ev,()=>{clearTimeout(LP.t);LP.t=null}));
 $("#list").addEventListener("contextmenu",e=>{const g=e.target.closest("[data-grp]");if(g){e.preventDefault();if(!LP.fired){clearTimeout(LP.t);LP.fired=true;selectGrp(g.dataset.grp)}return}
-  const b=e.target.closest(".card[data-id]");if(!b)return;e.preventDefault();
+  const b=e.target.closest(".card[data-id],.pcard[data-id]");if(!b)return;e.preventDefault();
   if(!S.sel&&!LP.fired){clearTimeout(LP.t);LP.fired=true;startSel(b.dataset.id)}});
 $("#list").addEventListener("click",e=>{
   const g=e.target.closest("[data-grp]");if(g){if(LP.fired){LP.fired=false;return}return g.classList.contains("tile")?openYear(g.dataset.grp):toggleGrp(g.dataset.grp)}
@@ -300,20 +301,18 @@ $("#list").addEventListener("pointermove",e=>{
   swipeEnd();
   setTimeout(()=>{if(go)toggleFav(id);else if(wrap.isConnected){wrap.replaceWith(card)}},200)}));
 $("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preventDefault();SW.block=false}},true);
-$("#btnAdd").addEventListener("click",()=>{closeAddMenu();openInbox()});
-$("#stGroup").addEventListener("click",e=>{const b=e.target.closest("[data-qs]");if(!b)return;closeYear();S.status=b.dataset.qs;render()});
-/* Split-Button: Menü mit „In Drive scannen“ und „PDF vom Handy wählen“ */
-function closeAddMenu(){const m=$("#addMenu");if(m&&!m.hidden){m.hidden=true;$("#btnAddMenu").setAttribute("aria-expanded","false")}}
-$("#btnAddMenu").addEventListener("click",e=>{e.stopPropagation();const m=$("#addMenu"),open=m.hidden;m.hidden=!open;$("#btnAddMenu").setAttribute("aria-expanded",String(open))});
-document.addEventListener("click",e=>{if(!e.target.closest("#addMenu,#btnAddMenu"))closeAddMenu()});
-$("#addMenu").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;closeAddMenu();
+$("#btnAdd").addEventListener("click",()=>openInbox());
+$("#nav").addEventListener("click",e=>{const b=e.target.closest("[data-qs]");if(!b)return;
+  closeYear();if(S.q){S.q="";$("#q").value="";$("#qClear").hidden=true}S.status=b.dataset.qs;render();window.scrollTo(0,0)});
+// Aktionen im Eingang: in Drive scannen, PDF vom Handy
+const INBOX_ADD=`<div class="sec addrow"><button type="button" class="btn" data-add="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>In Drive scannen</button><button type="button" class="btn" data-add="pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>PDF vom Handy wählen</button></div>`;
+$("#sheetHost").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;closeSheet();
   if(b.dataset.add==="pdf"){const p=$("#pick");p.value="";p.onchange=()=>{const f=p.files[0];if(f)takeIncoming(f)};p.click();return}
-  if(b.dataset.add==="scan")return openInboxFolder()});
+  openInboxFolder()});
 // Ordner „0 Eingang“ in Drive öffnen; dort „+ → Scannen“, der Scan landet direkt im Eingang
 function openInboxFolder(){const id=S.settings.driveInboxId;
   if(!S.settings.driveLinked||!id)return toast("Erst in den Einstellungen mit Google Drive verbinden");
   window.open(`https://drive.google.com/drive/folders/${encodeURIComponent(id)}`,"_blank","noopener");toast("In Drive: „+“ und „Scannen“ tippen")}
-$("#inBar").addEventListener("click",()=>openInbox());
 $("#btnSettings").addEventListener("click",()=>openSettings());
 (()=>{const q=$("#q"),c=$("#qClear");let t;
 q.addEventListener("input",()=>{c.hidden=!q.value;clearTimeout(t);t=setTimeout(()=>{S.q=q.value.trim();render()},150)});

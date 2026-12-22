@@ -239,7 +239,7 @@ function endSel(fromPop){
 function toggleSel(id){if(!S.sel)return;if(S.sel.has(id))S.sel.delete(id);else S.sel.add(id);render()}
 function selDocs(){return S.sel?live().filter(d=>S.sel.has(d.id)):[]}
 function updateSelBar(){
-  const bar=$("#selBar"),on=!!S.sel;bar.hidden=!on;$("#fabWrap").hidden=on||!$("#inBar").hidden;if(on)closeAddMenu();if(!on)return;
+  const bar=$("#selBar"),on=!!S.sel;bar.hidden=!on;if(!on)return;
   const n=S.sel.size;$("#selCount").textContent=`${n} ausgewählt`;
   const allOn=S.shown.length>0&&S.shown.every(id=>S.sel.has(id));
   $("#selAll").textContent=allOn?"Keine":"Alle";
