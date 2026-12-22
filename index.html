@@ -2,17 +2,13 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<script>
-/* Rückweg: gewählte alte Ansicht (v56) öffnen; Anmeldung und geteilte Dateien (?share, #access_token) gehen mit */
-try{if(localStorage.getItem("ansicht")==="alt")location.replace("alt.html"+location.search+location.hash)}catch(e){}
-</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Dokumente</title>
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=v57">
+<link rel="stylesheet" href="css/app.css?v=v58">
 </head>
 <body>
 <div class="wrap">
@@ -48,21 +44,21 @@ try{if(localStorage.getItem("ansicht")==="alt")location.replace("alt.html"+locat
     var g=function(n){try{return typeof window[n]!=="undefined"||typeof eval(n)!=="undefined"?"ja":"nein"}catch(e){return "nein"}};
     var t=title+"\n\n"+(errs.length?errs.join("\n"):"Keine Fehlermeldung.")+"\n\nGeladen: Parser "+g("Letter")+", Basis "+g("render")+", Drive "+g("syncNow")+", Umsortieren "+g("checkResort")+", Start "+(window.__startRan?"ja":"nein")+"\nSchritt: "+(window.__stage||"-")
       +"\nVersion: "+(typeof APP_VERSION!=="undefined"?APP_VERSION:"?")+"\nService Worker: "+(navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL.split("/").pop():"keiner");
-    l.innerHTML='<div class="empty" style="text-align:left;white-space:pre-wrap;font-size:13px"></div><div class="btnrow" style="justify-content:center;margin-top:12px"><button type="button" class="btn" onclick="location.reload()">Neu laden</button><button type="button" class="btn" onclick="try{localStorage.setItem(\'ansicht\',\'alt\')}catch(e){}location.href=\'alt.html\'">Alte Ansicht öffnen</button></div>';
+    l.innerHTML='<div class="empty" style="text-align:left;white-space:pre-wrap;font-size:13px"></div><div class="btnrow" style="justify-content:center;margin-top:12px"><button type="button" class="btn" onclick="location.reload()">Neu laden</button></div>';
     l.firstChild.textContent=t;}
   window.addEventListener("error",function(e){errs.push((e.filename||"").split("/").pop()+":"+(e.lineno||"")+" "+(e.message||(e.target&&e.target.src?"Datei nicht geladen: "+e.target.src.split("/").pop():"Fehler")))},true);
   window.addEventListener("unhandledrejection",function(e){errs.push("Promise: "+((e.reason&&(e.reason.message||e.reason.name))||e.reason))});
   setTimeout(function(){if(window.__stage!=="fertig")show("Die App startet nicht. Bitte ein Bildschirmfoto an Claude schicken.")},8000);
 })();
 </script>
-<script src="parser.js?v=v57"></script>
-<script src="js/basis.js?v=v57"></script>
-<script src="js/bausteine.js?v=v57"></script>
-<script src="js/erfassen.js?v=v57"></script>
-<script src="js/einstellungen.js?v=v57"></script>
-<script src="js/scanner.js?v=v57"></script>
-<script src="js/drive.js?v=v57"></script>
-<script src="js/import.js?v=v57"></script>
-<script src="js/start.js?v=v57"></script>
+<script src="parser.js?v=v58"></script>
+<script src="js/basis.js?v=v58"></script>
+<script src="js/bausteine.js?v=v58"></script>
+<script src="js/erfassen.js?v=v58"></script>
+<script src="js/einstellungen.js?v=v58"></script>
+<script src="js/scanner.js?v=v58"></script>
+<script src="js/drive.js?v=v58"></script>
+<script src="js/import.js?v=v58"></script>
+<script src="js/start.js?v=v58"></script>
 </body>
 </html>

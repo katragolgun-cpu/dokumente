@@ -6,7 +6,7 @@ function knownSenders(){return [...new Set(live().map(d=>d.sender).filter(Boolea
 function blankDoc(){return {id:uid(),createdAt:new Date().toISOString(),updatedAt:null,letterDate:"",sender:"",subject:"",category:"",tags:[],summary:"",ref:"",refLabel:"",deadline:"",deadlineKind:"",status:"neu",text:"",pages:0}}
 async function openNew(input,opt={}){
   const d=blankDoc();if(opt.category)d.category=opt.category;
-  S.edit={mode:"new",doc:d,input,urls:[],auto:true,est:false,inbox:opt.inbox||null};
+  S.edit={mode:"new",doc:d,input,urls:[],auto:true,inbox:opt.inbox||null};
   // Datei vorbereiten: PDF für die Ablage, Vorschaubild
   let pdf=input.pdf||null,first=input.images?.[0]||null;
   if(!pdf&&input.file){pdf=input.file.type==="application/pdf"||/\.pdf$/i.test(input.file.name||"")?input.file:await toPdf(input.file);if(input.file.type?.startsWith("image/"))first=input.file}
@@ -38,11 +38,6 @@ function drawEditor(){
       ${field("Briefdatum","f_date",d.letterDate,"date")}
       ${field("Aktenzeichen / Nummer","f_ref",d.ref,"text","","autocomplete=\"off\"")}
     </div>${E.unsure?.subject&&d.subject?`<div class="hint">Betreff nur ungefähr erkannt. Bitte prüfen.</div>`:""}${E.unsure?.sender&&d.sender?`<div class="hint">Absender nur aus der ersten Zeile erkannt. Bitte prüfen.</div>`:""}<datalist id="dl_senders">${knownSenders().map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
-    <div class="sec"><div class="grid2">
-      ${field("Frist bis","f_deadline",d.deadline,"date")}
-      ${field("Art der Frist","f_dlkind",d.deadlineKind,"text","",'list="dl_kinds" placeholder="z. B. Zahlung"')}
-    </div><datalist id="dl_kinds">${["Zahlung","Einspruch","Widerspruch","Rückmeldung","Kündigung","Termin","Frist"].map(k=>`<option value="${k}">`).join("")}</datalist>
-    ${E.est&&d.deadline?`<div class="hint">Frist aus „innerhalb eines Monats“ o. ä. berechnet. Bitte prüfen.</div>`:""}</div>
     <div class="sec"><details id="tagBox"${E.tagsOpen?" open":""}><summary><h3>Schlagwörter</h3><span class="c">${(d.tags||[]).length}</span>${ICON_CHEV}</summary>
       <div class="tagedit" id="tagEdit">${(d.tags||[]).map((t,i)=>`<span class="tag">${esc(t)}<button type="button" data-act="tagdel" data-i="${i}" aria-label="${esc(t)} entfernen">×</button></span>`).join("")}<input id="tagIn" placeholder="Schlagwort hinzufügen" enterkeyhint="done" autocomplete="off"></div>
       ${sugg.length?`<div class="sugg">${sugg.map(t=>`<button type="button" data-act="tagadd" data-t="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>`:""}</details></div>
@@ -65,21 +60,20 @@ function readForm(){
   d.sender=v("f_sender").trim();d.subject=v("f_subject").trim();d.letterDate=v("f_date");{const c=v("f_cat");if(c!=="__new")d.category=c}
   d.ref=v("f_ref").trim();
   if(d.ref&&!d.refLabel)d.refLabel="Aktenzeichen";if(!d.ref)d.refLabel="";
-  d.deadline=v("f_deadline");d.deadlineKind=v("f_dlkind").trim();d.summary=v("f_summary");S.edit.note=v("f_note").trim();S.edit.tagsOpen=!!$("#tagBox")?.open;if($("#sumBox"))S.edit.sumOpen=$("#sumBox").open;
+  d.summary=v("f_summary");S.edit.note=v("f_note").trim();S.edit.tagsOpen=!!$("#tagBox")?.open;if($("#sumBox"))S.edit.sumOpen=$("#sumBox").open;
 }
 function addTagFromInput(){
   const inp=$("#tagIn");if(!inp)return;const t=inp.value.replace(/,/g," ").trim();if(!t)return;
   readForm();const d=S.edit.doc;if(!d.tags.some(x=>fold(x)===fold(t)))d.tags.push(t);inp.value="";drawEditor();$("#tagIn")?.focus();
 }
 function summaryFromFields(d){
-  return Letter.buildSummary({sender:d.sender,subject:d.subject,date:d.letterDate,keySentence:S.edit?.key||null,deadline:d.deadline||null,deadlineKind:d.deadlineKind||"Frist",
-    deadlineEstimated:!!S.edit?.est&&!!d.deadline,ref:d.ref?{label:d.refLabel||"Aktenzeichen",value:d.ref}:null});
+  return Letter.buildSummary({sender:d.sender,subject:d.subject,date:d.letterDate,keySentence:S.edit?.key||null,
+    ref:d.ref?{label:d.refLabel||"Aktenzeichen",value:d.ref}:null});
 }
 function applyParsed(p,force){
   const d=S.edit.doc,set=(k,v)=>{if(v!=null&&v!==""&&(force||!d[k]))d[k]=v};
   set("letterDate",p.date);set("sender",p.sender);set("subject",p.subject);
   if(p.ref){if(force||!d.ref){d.ref=p.ref.value;d.refLabel=p.ref.label}}
-  if(p.deadline&&(force||!d.deadline)){d.deadline=p.deadline;d.deadlineKind=p.deadlineKind;S.edit.est=p.deadlineEstimated}
   for(const t of p.tags||[])if(!d.tags.some(x=>fold(x)===fold(t)))d.tags.push(t);
   S.edit.key=p.keySentence;S.edit.unsure={subject:!!p.unsure?.subject&&d.subject===p.subject,sender:!!p.unsure?.sender&&d.sender===p.sender};
   if(force||!d.summary)d.summary=p.summary;
@@ -93,7 +87,7 @@ async function runOcr(input){
   E.ocrBusy=false;
   readForm();E.doc.text=text.trim();if(input.ocrSrc)E.doc.ocrSrc=input.ocrSrc;
   const p=Letter.parseLetter(text,parseCtx());applyParsed(p,false);
-  const got=[p.sender&&"Absender",p.subject&&"Betreff",p.date&&"Datum",p.deadline&&"Frist",p.ref&&"Aktenzeichen"].filter(Boolean);
+  const got=[p.sender&&"Absender",p.subject&&"Betreff",p.date&&"Datum",p.ref&&"Aktenzeichen"].filter(Boolean);
   drawEditor();
   setStatus(got.length?`Erkannt: ${got.join(", ")}. Bitte kurz prüfen.`:"Nichts sicher erkannt. Bitte Felder ausfüllen.");
   if(E.mode==="new"&&!E.vgSug){const m=refMatch(E.doc);if(m){E.vgSug=m;drawEditor();setStatus(got.length?`Erkannt: ${got.join(", ")}. Bitte kurz prüfen.`:"Nichts sicher erkannt. Bitte Felder ausfüllen.")}}
@@ -138,7 +132,6 @@ async function editorClick(e){
       if(E.ocrBusy&&!confirm("Google liest den Text noch. Trotzdem speichern? Der Text fehlt dann für die Suche."))return;
       if(!d.sender&&!d.subject){setStatus("Bitte mindestens Absender oder Betreff angeben.",true);return}
       if(!d.category){setStatus("Bitte eine Kategorie wählen.",true);$("#f_cat")?.focus();return}
-      if(d.deadline&&!d.deadlineKind)d.deadlineKind="Frist";
       if(E.mode==="new"&&!E.dupOk){const dup=findDuplicate(d)||(E.inbox?.md5Checksum&&live().find(x=>x.md5===E.inbox.md5Checksum));if(dup)return showDup(dup)}
       b.disabled=true;
       if(E.mode==="new"){
@@ -193,7 +186,7 @@ async function openView(id){
   const d=S.docs.find(x=>x.id===id);if(!d)return;
   if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));
   const E=S.edit={mode:"view",id,urls:[]};
-  const kv=[["Absender",esc(d.sender)],["Briefdatum",dfmt(d.letterDate)],[d.deadlineKind&&d.deadlineKind!=="Frist"?d.deadlineKind+" bis":"Frist",d.deadline?`<b>${dfmt(d.deadline)}</b>`:""],[d.refLabel||"Aktenzeichen",esc(d.ref)],["Kategorie",esc(d.category)],
+  const kv=[["Absender",esc(d.sender)],["Briefdatum",dfmt(d.letterDate)],[d.refLabel||"Aktenzeichen",esc(d.ref)],["Kategorie",esc(d.category)],
     ["Schlagwörter",(d.tags||[]).map(t=>`<button type="button" class="tl" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join(", ")],
     ["Ablage",d.driveId?`<a href="${esc(d.url)}" target="_blank" rel="noopener">Google Drive</a>`:(S.settings.driveLinked?"wird hochgeladen …":"nur auf diesem Handy")]].filter(([,v])=>v);
   const again=winOpen(),tb=(a,k,l,x="")=>`<button type="button" data-act="${a}"${x}>${k==="fav"?ICON_STAR:icon(k)}<span>${l}</span></button>`;

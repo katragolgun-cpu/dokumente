@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v57";
+const APP_VERSION="v58";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -63,7 +63,7 @@ function cleanDoc(d){
 }
 
 /* ================= Suche (Volltext) ================= */
-function hay(d){return fold([d.sender,d.subject,d.category,d.vgName,(d.tags||[]).join(" "),d.summary,d.refLabel,d.ref,(d.notes||[]).map(n=>n.t).join(" "),dfmt(d.letterDate),d.letterDate,d.deadline&&dfmt(d.deadline),d.text].join(" \n "))}
+function hay(d){return fold([d.sender,d.subject,d.category,d.vgName,(d.tags||[]).join(" "),d.summary,d.refLabel,d.ref,(d.notes||[]).map(n=>n.t).join(" "),dfmt(d.letterDate),d.letterDate,d.text].join(" \n "))}
 function matchQ(d,q){
   const words=fold(q).split(/\s+/).filter(Boolean);if(!words.length)return true;
   const h=hay(d),hc=h.replace(/[^a-z0-9]/g,"");

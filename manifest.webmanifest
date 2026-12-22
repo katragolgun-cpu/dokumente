@@ -1,7 +1,7 @@
 {
   "name": "Dokumente",
   "short_name": "Dokumente",
-  "description": "Briefe fotografieren, durchsuchbar in Google Drive ablegen, Fristen im Blick.",
+  "description": "Briefe scannen und durchsuchbar in Google Drive ablegen.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

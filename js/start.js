@@ -2,6 +2,7 @@
 "use strict";
 /* ================= Start ================= */
 (async()=>{
+  try{localStorage.removeItem("ansicht")}catch{} // Umschalter aus v57
   try{if(history.state)history.replaceState(null,"")}catch{}
   window.__startRan=true;window.__stage="Anzeige vorbereiten";
   render();

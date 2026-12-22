@@ -173,27 +173,19 @@ def test_startseite(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-def test_alte_ansicht(p):
-    print("Rückweg: alte Ansicht (v56) ein- und ausschalten, auch offline")
+def test_offline(p):
+    print("Offline-Betrieb und Versionsnummern")
     dr = FakeDrive(FOLDERS); b = p.chromium.launch(); c = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
     c.route(re.compile(r"https://(www|cdn)\.(googleapis|jsdelivr)\.(com|net)/.*"), dr)
     pg = c.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e))); U = "http://127.0.0.1:%d/" % PORT
     pg.goto(U); pg.wait_for_timeout(500)
-    pg.evaluate("""async([docs,st])=>{localStorage.setItem('gtok',JSON.stringify({token:'T',exp:Date.now()+3e6}));localStorage.setItem('gscope','https://www.googleapis.com/auth/drive');
-      for(const d of docs)await dbPut('docs',d);await dbPut('meta',{key:'settings',...DEFAULT_SETTINGS,...st,lastSnapshot:today()})}""", [[doc(1, notes=[{"d": "", "t": "Bleibt"}]), doc(2)], SETTINGS])
+    pg.evaluate("async docs=>{localStorage.setItem('ansicht','alt');for(const d of docs)await dbPut('docs',d)}", [doc(1), doc(2)])
     pg.reload(); pg.wait_for_timeout(2500)
+    check(pg.locator(".pcard").count() == 2 and pg.url == U, "alter Umschalter stört nicht")
     ver = pg.evaluate("APP_VERSION"); html = open(os.path.join(ROOT, "index.html")).read()
     check(set(re.findall(r"\?v=(v\d+)", html)) == {ver} and len(re.findall(r"\?v=", html)) == 10, "Adressen in index.html passen zur Version")
-    pg.click("#btnSettings"); pg.wait_for_timeout(300); pg.click("[data-act=ui]"); pg.wait_for_timeout(2000)
-    check(pg.url.endswith("/alt.html") and pg.locator("#nav").count() == 1 and pg.locator(".tile").count() == 1, "alte Ansicht mit Archiv und Leiste")
-    check(pg.evaluate("APP_VERSION").startswith("v56") and pg.evaluate("S.docs.find(d=>d.id==='d1').notes[0].t") == "Bleibt", "dieselben Briefe")
-    check(pg.evaluate("REDIRECT_URI") == U, "Anmeldung nutzt dieselbe Adresse")
-    pg.goto(U + "?share=1"); pg.wait_for_timeout(1500); check("/alt.html" in pg.url, "bleibt nach Neustart, geteilte Datei geht mit")
-    pg.goto("about:blank"); pg.goto(U + "#error=access_denied"); pg.wait_for_timeout(1500)
-    check("/alt.html" in pg.url and "abgebrochen" in pg.inner_text("#toast"), "Rückkehr von Google landet in der alten Ansicht")
-    c.set_offline(True); pg.goto(U); pg.wait_for_timeout(1500); check(pg.locator("#nav").count() == 1 and pg.evaluate("S.docs.length") == 2, "alte Ansicht offline")
-    pg.click("#btnSettings"); pg.wait_for_timeout(300); pg.click("[data-act=ui]"); pg.wait_for_timeout(1500)
-    check(pg.locator("#nav").count() == 0 and pg.locator(".pcard").count() == 2 and pg.evaluate("APP_VERSION") == ver, "zurück zur neuen Ansicht, auch offline")
+    c.set_offline(True); pg.reload(); pg.wait_for_timeout(1500)
+    check(pg.locator(".pcard").count() == 2, "startet offline")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
@@ -317,7 +309,7 @@ def test_korrekturliste(p):
     pg.click("[data-act=run]"); pg.wait_for_timeout(4000)
     d1 = pg.evaluate("S.docs.find(d=>d.id==='d1')")
     check(d1["tags"] == ["Rechnung", "Vodafone"] and d1["sender"] == "Neuer Absender" and d1["summary"] == "Neue Kurzinfo", "Felder übernommen")
-    check("amount" not in d1 and d1["deadline"] == "" and d1["deadlineKind"] == "", "Betrag und Frist geleert")
+    check("amount" not in d1 and d1["deadline"] == "1997-06-30", "Betrag weg, Frist bleibt unberührt")
     check(dr.files["D1"]["parents"] == ["C_STEU24"] and "Neuer_Absender" in dr.files["D1"]["name"], "Datei verschoben und umbenannt")
     a = dr.files["D1"].get("appProperties", {})
     check(a.get("tags") == "Rechnung, Vodafone" and dr.files["D1"].get("description") == "Neue Kurzinfo", "Angaben in Drive geschrieben")
@@ -583,7 +575,12 @@ def test_expressive(p):
     check(pg.evaluate("S.docs.find(d=>d.id==='d1').fav") is True and pg.get_attribute("#viewBar [data-act=fav]", "aria-pressed") == "true", "Favorit aus der Werkzeugleiste")
     pg.click("#toast .tact"); pg.wait_for_timeout(600)
     check(pg.evaluate("S.docs.find(d=>d.id==='d1').fav") is False and pg.get_attribute("#viewBar [data-act=fav]", "aria-pressed") == "false", "Rückgängig in der Ansicht")
+    pg.evaluate("S.docs.find(d=>d.id==='d1').deadline='2030-01-01';openView('d1')"); pg.wait_for_timeout(300)
+    check("Frist" not in pg.inner_text("#scrim") and "2030" not in pg.inner_html("#ang"), "keine Frist in den Angaben")
     pg.click("#viewBar [data-act=edit]"); pg.wait_for_timeout(600)
+    check(pg.locator("#f_deadline").count() == 0 and "Frist" not in pg.inner_text("#scrim"), "keine Frist im Formular")
+    pg.click("[data-act=save]"); pg.wait_for_timeout(500); check(pg.evaluate("S.docs.find(d=>d.id==='d1').deadline") == "2030-01-01", "gespeicherte Frist bleibt unsichtbar erhalten")
+    pg.click("#viewBar [data-act=edit]"); pg.wait_for_timeout(400)
     check(pg.locator("#f_sender").count() == 1, "Bearbeiten aus der Werkzeugleiste")
     pg.evaluate("setStatus('Wird gelesen … 40 %')")
     check(pg.locator("#edStatus svg.wavy").count() == 1 and "40 %" in pg.inner_text("#edStatus"), "gewellte Fortschrittsanzeige")
@@ -635,7 +632,7 @@ def test_alle_neu_lesen(p):
     check(d1["text"].startswith("Stadtwerke") and d1["ocrSrc"] == "google", "Text ersetzt")
     check(d1["sender"] == "Absender 1" and d1["subject"] == "Betreff 1", "ausgefüllte Felder bleiben")
     check(d2["sender"] != "" and d2["letterDate"] == "2026-11-12", "leere Felder ergänzt: " + repr((d2["sender"], d2["letterDate"])))
-    check(d2["deadline"] == "2026-12-15", "Frist ergänzt")
+    check(not d2.get("deadline"), "keine Frist mehr eingetragen")
     check(dr.files.get("OCR_D1", {}).get("trashed") is True, "Kopien im Papierkorb")
     check("2 Briefe neu gelesen" in pg.inner_text("#toast"), "Ergebnis-Hinweis: " + pg.inner_text("#toast"))
     copies.clear(); pg.evaluate("rereadAll()"); pg.wait_for_timeout(500)
@@ -815,7 +812,7 @@ def test_text_unsichtbar(p):
     new = "openNew({file:new File(['%PDF-1.4 x'],'a.pdf',{type:'application/pdf'})})"
     pg.evaluate(new); pg.wait_for_timeout(2500)
     check(len(up) == 1 and "ocrLanguage=de" in up[0], "PDF vom Handy: Google liest es")
-    check("Stadtwerke" in pg.input_value("#f_sender") and pg.input_value("#f_deadline") == "2026-12-15", "Felder ausgefüllt")
+    check("Stadtwerke" in pg.input_value("#f_sender") and pg.input_value("#f_date") == "2026-11-12", "Felder ausgefüllt")
     check(dr.files.get("OCR9", {}).get("trashed") is True, "Kopie im Papierkorb")
     pg.evaluate("closeSheet()"); fail[0] = True; pg.evaluate(new); pg.wait_for_timeout(2500)
     check("selbst ausfüllen" in pg.inner_text("#edStatus"), "Google liest nicht: Hinweis")
@@ -832,7 +829,7 @@ def test_text_unsichtbar(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_startseite, test_alte_ansicht, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen]
+TESTS = [test_startseite, test_offline, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

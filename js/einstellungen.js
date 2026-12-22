@@ -19,8 +19,6 @@ function openSettings(){
     <div class="sec"><h3>Kategorien</h3>
       <p class="status" style="margin:0">Kategorien sind die Ordner in „Dokumente“ in Google Drive. Neue Kategorie beim Verarbeiten eines Scans anlegen oder direkt in Drive. Antippen zum Umbenennen, dabei wird auch der Ordner in Drive umbenannt.</p>
       ${catRows}</div>
-    <div class="sec"><h3>Ansicht</h3><p class="status" style="margin:0">Du nutzt die neue Ansicht. Deine Briefe sind in beiden dieselben, du kannst jederzeit wechseln.</p>
-      <div class="btnrow"><button type="button" class="btn" data-act="ui">Zurück zur alten Ansicht</button></div></div>
     <div class="sec"><details><summary><h3>Erweitert</h3>${ICON_CHEV}</summary>
       <h3 style="margin-top:14px">Verlauf</h3>
       <pre class="status" style="white-space:pre-wrap;margin:6px 0 0;font-size:12px">${esc((()=>{try{return JSON.parse(localStorage.getItem("glog")||"[]").join("\n")}catch{return ""}})()||"Noch keine Einträge.")}</pre>
@@ -41,7 +39,6 @@ function openSettings(){
       case "sync":if(!tokenValid()){closeSheet();return connectDrive(true)}await syncNow();if(S.edit?.mode==="settings")openSettings();return;
       case "resort":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();G.resortAsked=false;await checkResort();if(!S.edit)toast("Keine Umsortier-Liste gefunden");return;
       case "reread":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();return rereadAll();
-      case "ui":try{localStorage.setItem("ansicht","alt")}catch{}location.href="alt.html";return;
       case "backup":return makeBackup();
       case "ren":collectSettings();return renameCategory(+b.dataset.i);
       case "restore":{const p=$("#pickBackup");p.value="";p.onchange=()=>{const f=p.files[0];if(f)restoreBackup(f)};p.click();return}

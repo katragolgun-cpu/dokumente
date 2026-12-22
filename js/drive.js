@@ -383,7 +383,6 @@ async function rereadAll(){
     const p=Letter.parseLetter(t,parseCtx()),before=JSON.stringify(d),set=(k,v)=>{if(v!=null&&v!==""&&!d[k])d[k]=v};
     set("letterDate",p.date);set("sender",p.sender);set("subject",p.subject);
     if(p.ref&&!d.ref){d.ref=p.ref.value;d.refLabel=p.ref.label}
-    if(p.deadline&&!d.deadline){d.deadline=p.deadline;d.deadlineKind=p.deadlineKind}
     if(!(d.tags||[]).length&&p.tags?.length)d.tags=[...p.tags];
     set("summary",p.summary);
     if(JSON.stringify(d)!==before)filled++;
