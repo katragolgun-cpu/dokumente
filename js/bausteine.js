@@ -3,10 +3,12 @@
 /* ================= Bausteine ================= */
 function closeSheet(){if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));S.edit=null;$("#sheetHost").innerHTML="";setTimeout(histSync,60)}
 /* Zurück-Taste des Handys schließt das offene Fenster: beim Öffnen kommt ein Eintrag {fenster} in den Verlauf, histSync räumt ihn nach dem Schließen weg */
-const HIST={own:false};
+// leave: Weiterleitung zu Google läuft; ein history.back() würde sie abbrechen (Fehler in v57/v58)
+const HIST={own:false,leave:false};
+window.addEventListener("pageshow",()=>{HIST.leave=false});
 const winOpen=()=>!!$("#scrim");
 function histOpen(){if(!history.state?.fenster)try{history.pushState({fenster:1},"")}catch{}}
-function histSync(){const st=history.state||{};if(!HIST.own&&(st.fenster&&!winOpen()||st.sel&&!S.sel)){HIST.own=true;history.back()}}
+function histSync(){const st=history.state||{};if(!HIST.own&&!HIST.leave&&(st.fenster&&!winOpen()||st.sel&&!S.sel)){HIST.own=true;history.back()}}
 window.addEventListener("popstate",()=>{
   if(HIST.own){HIST.own=false;if(winOpen())histOpen();else histSync();return}
   if(V.open||history.state?.viewer||history.state?.fenster&&winOpen())return;

@@ -18,6 +18,7 @@ function connectDrive(silent){
   try{localStorage.setItem("gstate",JSON.stringify({state,silent:!!silent}))}catch{}
   const p=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:"token",scope:DRIVE_SCOPE,include_granted_scopes:"true",state});
   if(silent)p.set("prompt","none");
+  HIST.leave=true;setTimeout(()=>{HIST.leave=false;histSync()},15000); // falls die Seite doch stehen bleibt (z. B. kein Netz)
   location.href="https://accounts.google.com/o/oauth2/v2/auth?"+p.toString();
 }
 function readAuthRedirect(){

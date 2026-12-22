@@ -34,7 +34,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe mit dem Drive-Scann
 - Stil im bestehenden Code beibehalten: kompaktes Vanilla-JS, Hilfsfunktionen `$`, `esc`, `fold`, `dfmt`, Zustand in `S`, Anzeige über `render()`.
 - Benutzer-Texte auf Deutsch, kurz und klar.
 - Bausteine: Eingang als runder Knopf `#btnAdd`, „In Drive scannen“ und „PDF vom Handy“ im Eingang (`INBOX_ADD`), Suche `#srow` ersetzt den Kopf (`S.find`), Menü am Brief `openMenu()`, Sortieren `S.sort`, Favoriten nur noch über den Filter (`S.status`). Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
-- Fenster: `sheet(titel,html,knöpfe,{sub,left,full})`. Zurück-Taste: `histOpen()`/`histSync()` in `bausteine.js`; schließt erst Angaben, dann Brief; Formulare nur über das X.
+- Fenster: `sheet(titel,html,knöpfe,{sub,left,full})`. Zurück-Taste: `histOpen()`/`histSync()` in `bausteine.js`; schließt erst Angaben, dann Brief; Formulare nur über das X. Vor jeder Weiterleitung auf eine andere Seite `HIST.leave=true` setzen, sonst bricht `histSync()` sie ab.
 - Brief (`openView`): ganzer Bildschirm, `loadPages()` zeigt sofort die gemerkte erste Seite (`files`, Schlüssel `seite_<id>`) oder das Vorschaubild, dann das PDF; Leiste `#viewBar`; Angaben, Schlagwörter, Notizen in `#ang`.
 - Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt/entfernt Favorit (`toggleFav`, App-Feld `fav`), Snackbar mit „Rückgängig“ (`toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
