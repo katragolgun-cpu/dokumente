@@ -338,3 +338,4 @@ details summary{cursor:pointer}
 .vgbox[open] .vglist{margin-top:12px}
 .vgb{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:500;color:var(--primary);background:var(--primary-container,#d8e2ff);border-radius:8px;padding:2px 7px}
 .vgb svg{width:13px;height:13px}
+.scrim.still,.scrim.still .sheet{animation:none!important}
