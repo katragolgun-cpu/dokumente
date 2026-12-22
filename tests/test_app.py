@@ -114,7 +114,7 @@ def doc(i, **k):
          "updatedAt": "2026-01-01T00:00:00Z"}
     d["name"] = "%s_Absender_%d_Betreff_%d.pdf" % (d["letterDate"], i, i); d.update(k); return d
 
-def run(p, drive, docs, settings=None, today_snapshot=True, flat=True):
+def run(p, drive, docs, settings=None, today_snapshot=True):
     b = p.chromium.launch(); c = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, service_workers="block")
     c.route(re.compile(r"https://(www|cdn)\.(googleapis|jsdelivr)\.(com|net)/.*"), drive)
     pg = c.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -124,29 +124,49 @@ def run(p, drive, docs, settings=None, today_snapshot=True, flat=True):
       localStorage.setItem('gscope','https://www.googleapis.com/auth/drive');await idb();for(const d of docs)await dbPut('docs',d);
       await dbPut('meta',{key:'settings',...DEFAULT_SETTINGS,...st,...(snap?{lastSnapshot:today()}:{})})}""", [docs, st, today_snapshot])
     pg.reload(); pg.wait_for_timeout(2500)
-    if flat: pg.evaluate("S.open.jahr=[...new Set(S.docs.map(d=>docDate(d).slice(0,4)))];render()")  # ältere Tests: alle Jahre offen
     return b, pg, errs
 
 
-def test_start_nach_jahr(p):
-    print("Start: nach Jahr gruppiert, nur aktuelles Jahr offen")
-    y = str(__import__("datetime").date.today().year)
-    docs = [doc(1, letterDate=y + "-01-05"), doc(2, letterDate=y + "-02-05"), doc(3), doc(4, letterDate="2023-05-05")]
-    files = FOLDERS + [{"id": "D%d" % i, "name": d["name"], "parents": ["C_AUTO24"]} for i, d in zip(range(1, 5), docs)]
-    dr = FakeDrive(files); b, pg, errs = run(p, dr, docs, flat=False)
-    check(pg.evaluate("S.group") == "jahr", "Gruppierung Jahr beim Start")
-    check(pg.locator(".grp").count() == 3, "drei Jahresgruppen")
-    check(pg.get_attribute(".grp >> nth=0", "aria-expanded") == "true" and pg.inner_text(".grp >> nth=0").startswith(y), "aktuelles Jahr oben und offen")
-    check(pg.locator(".card").count() == 2, "nur Briefe des aktuellen Jahres sichtbar")
-    check(pg.locator("#actChips").is_hidden() and pg.locator("#fBadge").is_hidden(), "Jahr zählt nicht als Filter")
-    pg.evaluate("S.group='absender';render()")
-    check(pg.locator("#actChips .chip[data-f=group]").count() == 1, "andere Gruppierung als Filter-Chip")
-    pg.click("#actChips .chip[data-f=group]"); pg.wait_for_timeout(200)
-    check(pg.evaluate("S.group") == "jahr", "Chip entfernen führt zu Jahr")
-    pg.evaluate("S.group='kategorie';resetFilter();render()")
-    check(pg.evaluate("S.group") == "jahr", "Zurücksetzen führt zu Jahr")
-    pg.evaluate("S.group='absender';toggleGrp('x')"); pg.reload(); pg.wait_for_timeout(2500)
-    check(pg.evaluate("S.group") == "jahr" and pg.locator(".card").count() == 2, "nach Neustart wieder Jahr, aktuelles Jahr offen")
+def test_start_kacheln(p):
+    print("Start: neueste Briefe und Jahreskacheln, Jahresansicht")
+    docs = [doc(i, letterDate="2025-%02d-05" % i, status="neu" if i < 3 else "erledigt") for i in range(1, 8)]
+    docs += [doc(10 + i, letterDate="2023-05-%02d" % (i + 1), category="Steuern") for i in range(25)]
+    dr = FakeDrive(FOLDERS + [{"id": d["driveId"], "name": d["name"], "parents": ["C_AUTO24" if d["category"] == "Auto" else "C_STEU"]} for d in docs])
+    b, pg, errs = run(p, dr, docs); w = lambda: pg.wait_for_timeout(250)
+    check(pg.locator(".tile").count() == 2 and pg.locator(".card").count() == 3, "3 neueste Briefe und 2 Kacheln")
+    check(pg.inner_text(".tile.cur").split("\n") == ["2025", "7 Briefe, 2 offen"], "neuestes Jahr mit Briefen hervorgehoben, Anzahl und offene")
+    check(pg.locator("#actChips").is_hidden() and pg.locator("#fBadge").is_hidden(), "Start zählt nicht als Filter")
+    pg.evaluate("window.scrollTo(0,200)"); y0 = pg.evaluate("scrollY")
+    pg.click(".tile >> nth=1"); w()
+    check(pg.locator(".card").count() == 25 and pg.inner_text(".yhead h2") == "2023" and pg.inner_text(".lh") == "Mai", "Kachel öffnet Jahr mit Monaten")
+    check(pg.evaluate("scrollY") == 0, "Jahresansicht beginnt oben")
+    pg.go_back(); w()
+    check(pg.locator(".tile").count() == 2 and pg.evaluate("scrollY") == y0, "Zurück-Taste: Startseite an alter Stelle")
+    pg.click(".tile >> nth=1"); w(); pg.click("[data-year=back]"); w()
+    check(pg.locator(".tile").count() == 2 and not pg.evaluate("history.state?.jahr"), "Pfeil zurück")
+    pg.click(".tile >> nth=0"); w(); pg.click(".card >> nth=0"); pg.wait_for_timeout(500); pg.go_back(); w()
+    check(pg.locator("#scrim").count() == 0 and pg.locator(".yhead").count() == 1, "Zurück bei offenem Brief schließt nur den Brief")
+    pg.evaluate("S.docs.find(d=>d.id==='d7').thumbId=null;openView('d7')"); w()
+    check(pg.locator("#viewBar").count() == 1, "Brief ohne Vorschaubild lässt sich öffnen"); pg.evaluate("closeSheet()")
+    pg.evaluate("startSel('d1')"); w(); check(pg.evaluate("S.shown.length") == 7, "„Alle“ meint nur das Jahr")
+    pg.go_back(); w(); check(pg.evaluate("S.sel===null&&S.year==='2025'"), "Zurück beendet nur die Auswahl")
+    pg.fill("#q", "Absender 1"); pg.wait_for_timeout(400)
+    check(pg.locator(".lh").count() == 2 and pg.locator(".yhead").count() == 0, "Suche geht über alle Jahre")
+    pg.click("#qClear"); w(); pg.click("[data-year=back]"); w()
+    pg.click("[data-qs=offen]"); w()
+    check(pg.locator(".card").count() == 2 and pg.locator(".tile").count() == 0, "Offen: wenige Treffer direkt als Liste")
+    pg.click("[data-qs=erledigt]"); w(); check(pg.locator(".tile").count() == 2, "Erledigt: viele Treffer mit Kacheln")
+    pg.click("[data-qs=alle]"); w()
+    bx = pg.locator(".tile >> nth=0").bounding_box(); pg.mouse.move(bx["x"] + 40, bx["y"] + 20); pg.mouse.down(); pg.wait_for_timeout(650); pg.mouse.up(); w()
+    check(pg.evaluate("S.sel?.size") == 7 and pg.locator(".tile.allsel").count() == 1 and pg.evaluate("S.year") is None, "langes Drücken wählt das ganze Jahr")
+    pg.evaluate("endSel()"); w()
+    pg.evaluate("S.group='kategorie';render()")
+    check(pg.locator(".grp").count() == 2 and pg.locator(".card").count() == 0, "Kategorie: zugeklappte Karten")
+    pg.click(".grp >> nth=0"); w(); check(pg.locator(".card").count() == 7, "Karte aufgeklappt")
+    pg.click("#actChips .chip[data-f=group]"); w(); check(pg.evaluate("S.group") == "jahr", "Chip entfernen führt zur Startseite")
+    pg.evaluate("openYear('2023');S.group='absender';resetFilter();render()")
+    check(pg.locator(".tile").count() == 2, "Zurücksetzen führt zur Startseite")
+    pg.reload(); pg.wait_for_timeout(2500); check(pg.locator(".tile").count() == 2, "nach Neustart Startseite")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
@@ -601,7 +621,7 @@ def test_vorgang(p):
         if m == "POST" and "/files/SCAN/copy" in u: route.fulfill(json={"id": "OCR1"}); return True
         if m == "GET" and "/files/OCR1/export" in u: route.fulfill(body=text.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"}); return True
     dr = FakeDrive(FOLDERS + [scan], extra); b, pg, errs = run(p, dr, docs)
-    pg.evaluate("window.confirm=()=>true"); pg.wait_for_timeout(500)
+    pg.evaluate("window.confirm=()=>true;S.group='keine';render()"); pg.wait_for_timeout(500)
     # Brief-Ansicht: mit anderem Brief verknüpfen
     pg.click(".card[data-id=d1]"); pg.wait_for_timeout(600)
     pg.click("[data-act=vglink]"); pg.wait_for_timeout(300)
@@ -623,8 +643,8 @@ def test_vorgang(p):
     check(pg.evaluate("S.docs.find(d=>d.id==='d3').vg") == vg[0], "Mehrfachauswahl verknüpft")
     # Gruppierung nach Vorgang
     pg.evaluate("S.group='vorgang';render()"); pg.wait_for_timeout(200)
-    check(pg.locator(".grp").count() == 1 and pg.inner_text(".grp .c") == "3", "eine Gruppe mit 3 Briefen")
-    check(pg.locator("#list > .card[data-id=d4]").count() == 1, "Brief ohne Vorgang einzeln")
+    check(pg.locator(".grp").count() == 1 and pg.inner_text(".grp .c").startswith("3 Briefe"), "eine Gruppe mit 3 Briefen")
+    check(pg.locator("#list > .cseg > .card[data-id=d4]").count() == 1, "Brief ohne Vorgang einzeln")
     pg.click(".grp"); pg.wait_for_timeout(200)
     ids = pg.evaluate("[...document.querySelectorAll('#list .card')].map(c=>c.dataset.id)")
     check(ids[:3] == ["d1", "d2", "d3"], "im Vorgang nach Datum aufsteigend: " + repr(ids))
@@ -671,7 +691,7 @@ def test_text_ordnen(p):
 if __name__ == "__main__":
     srv = serve()
     with sync_playwright() as p:
-        for t in [test_start_nach_jahr, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
+        for t in [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
     srv.shutdown()

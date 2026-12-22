@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v48";
+const APP_VERSION="v49";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -38,7 +38,7 @@ const DEFAULT_CATEGORIES=[
 const DEFAULT_SETTINGS={categories:DEFAULT_CATEGORIES,soonDays:14,calOn:false,remindDays:3,lastBackup:null};
 const STATUS={neu:"Neu",todo:"Zu erledigen",erledigt:"Erledigt"};
 const STATUS_CLS={neu:"s-neu",todo:"s-todo",erledigt:"s-ok"};
-const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"jahr",open:{jahr:[String(new Date().getFullYear())]},q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
+const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"jahr",open:{},year:null,q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -100,7 +100,7 @@ async function thumbUrl(d){
 }
 /* ================= Gruppierung ================= */
 const GROUPS=[["keine","Keine"],["kategorie","Kategorie"],["absender","Absender"],["jahr","Jahr"],["status","Status"],["vorgang","Vorgang"]];
-// Start immer nach Jahr gruppiert, nur das aktuelle Jahr offen (seit v48); Wahl gilt bis zum Schließen der App
+// Start (seit v49): neueste Briefe und eine Kachel je Jahr; Kachel öffnet die Jahresansicht (S.year). Andere Gruppierungen: Karten zum Aufklappen, Wahl gilt bis zum Schließen der App
 try{localStorage.removeItem("grp")}catch{}
 // Absender grob vereinheitlichen: Groß-/Kleinschreibung, Satzzeichen, Rechtsformen ignorieren
 const LEGAL=new Set(["gmbh","mbh","ag","kg","kgaa","ohg","gbr","ug","se","ev","eg","co","und","haftungsbeschraenkt","vvag","ltd","inc"]);
@@ -134,6 +134,37 @@ function groupRows(rows){
   if(m==="vorgang")for(const g of out)if(g.key)g.docs.sort((a,b)=>docDate(a).localeCompare(docDate(b))||(a.createdAt||"").localeCompare(b.createdAt||""));
   return out;
 }
+const MONTHS=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+const N_NEW=3,N_FLAT=20; // Zahl der neuesten Briefe auf der Startseite; bis zu so vielen Treffern zeigt ein Filter gleich alle Briefe
+function grpSub(docs){const n=docs.length,o=docs.filter(isOpen).length;return `${n} Brief${n===1?"":"e"}${o&&S.status==="alle"?`, ${o} offen`:""}`}
+const segHtml=docs=>`<div class="cseg">${docs.map(cardHtml).join("")}</div>`;
+// Briefe in Abschnitten mit Überschrift (Jahr oder Monat); Reihenfolge der Briefe bleibt
+function sectionsHtml(rows,keyOf,nameOf){
+  const out=[];for(const d of rows){const k=keyOf(d);if(!out.length||out.at(-1).k!==k)out.push({k,docs:[]});out.at(-1).docs.push(d)}
+  return out.map(x=>`<h2 class="lh">${esc(nameOf(x.k))}</h2>${segHtml(x.docs)}`).join("");
+}
+const yearOf=d=>docDate(d).slice(0,4);
+const byYear=rows=>sectionsHtml(rows,yearOf,y=>y||"Ohne Datum");
+const allSelected=g=>!!S.sel&&g.docs.every(d=>S.sel.has(d.id));
+function homeHtml(rows){
+  const cur=S.groups[0]?.key;
+  return `<h2 class="lh">Neueste Briefe</h2>${segHtml(rows.slice(0,N_NEW))}<h2 class="lh">Alle Jahre</h2><div class="tiles">${S.groups.map(g=>
+    `<button type="button" class="tile${g.key===cur?" cur":""}${allSelected(g)?" allsel":""}" data-grp="${esc(g.key)}"><span class="gn">${esc(g.name||"Ohne Datum")}</span><span class="c">${grpSub(g.docs)}</span></button>`).join("")}</div>`;
+}
+function yearHtml(rows){
+  return `<div class="yhead"><button type="button" class="iconbtn" data-year="back" aria-label="Zurück zur Startseite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h2>${esc(S.year||"Ohne Datum")}</h2><span class="c">${rows.length?grpSub(rows):""}</span></div>`
+    +(rows.length?sectionsHtml(rows,d=>docDate(d).slice(5,7),m=>MONTHS[+m-1]||"Ohne Monat"):`<div class="empty">Keine Dokumente in dieser Ansicht.</div>`);
+}
+// Jahresansicht: Zurück-Taste des Handys führt zur Startseite, Scrollstelle bleibt erhalten
+let homeScroll=0;
+function openYear(y){homeScroll=window.scrollY;S.year=y;try{history.pushState({jahr:y},"")}catch{}render();window.scrollTo(0,0)}
+function closeYear(fromPop){if(S.year===null)return;S.year=null;render();window.scrollTo(0,homeScroll);if(!fromPop&&history.state?.jahr!==undefined)history.back()}
+window.addEventListener("popstate",()=>{
+  if(S.year===null||history.state?.jahr!==undefined||history.state?.viewer||history.state?.sel)return;
+  if($("#scrim")||S.edit){ // offenes Fenster zuerst; Eingaben in Formularen nicht verwerfen
+    try{history.pushState({jahr:S.year},"")}catch{}
+    if(!["new","edit"].includes(S.edit?.mode))closeSheet();return}
+  closeYear(true)});
 const isGrpOpen=k=>!!S.q||(S.open[S.group]||[]).includes(k);
 function toggleGrp(k){const l=new Set(S.open[S.group]||[]);l.has(k)?l.delete(k):l.add(k);S.open[S.group]=[...l];render()}
 function selectGrp(k){
@@ -163,7 +194,7 @@ function render(){
   $("#sub").textContent=all.length?`${all.length} Dokument${all.length===1?"":"e"}${S.settings.driveLinked?" · in Google Drive":""}`:"Briefe erfassen und wiederfinden";
   // Fristen
   const due=all.map(d=>({d,i:dueInfo(d)})).filter(x=>x.i&&x.i.soon).sort((a,b)=>a.d.deadline.localeCompare(b.d.deadline));
-  const box=$("#dueBox");box.hidden=!due.length||!!S.q||!!S.sel;
+  const box=$("#dueBox");box.hidden=!due.length||!!S.q||!!S.sel||S.year!==null;
   if(due.length){const n=S.dueAll?due.length:3;
     box.innerHTML=`<h2>Bald fällig <span class="n">${due.length}</span></h2>`+due.slice(0,n).map(({d,i})=>`<button type="button" class="due-item${i.over?" over":""}" data-id="${d.id}">
       <span class="t">${esc(d.sender||"Unbekannt")}<span class="s">${esc(d.deadlineKind||"Frist")}: ${esc(d.subject||"")}</span></span><span class="d">${i.text}</span></button>`).join("")
@@ -188,23 +219,25 @@ function render(){
   // Liste
   let rows=all.filter(d=>(S.q?true:stF(d))&&(S.cat==="alle"||d.category===S.cat)&&matchQ(d,S.q));
   rows.sort((a,b)=>docDate(b).localeCompare(docDate(a))||(b.createdAt||"").localeCompare(a.createdAt||""));
+  if(S.year!==null&&S.group==="jahr"&&!S.q)rows=rows.filter(d=>yearOf(d)===S.year);
   S.shown=rows.map(d=>d.id);
   if(S.sel){const ids=new Set(all.map(d=>d.id));for(const id of [...S.sel])if(!ids.has(id))S.sel.delete(id)}
   updateSelBar();updateInBar();
   const list=$("#list");
   if(!all.length){list.innerHTML=`<div class="empty">Noch keine Dokumente.<br>Brief mit dem Drive-Scanner scannen und in „Dokumente/0 Eingang“ speichern. Dann hier auf „Eingang“ tippen.</div>`;return}
-  if(!rows.length){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
-  let html="";
-  if(S.group==="keine"){
-    S.groups=null;let year="";
-    for(const d of rows){const y=docDate(d).slice(0,4);if(y!==year){year=y;html+=`<div class="year">${y}</div>`}html+=cardHtml(d)}
+  if(!rows.length&&(S.q||S.group!=="jahr"||S.year===null)){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
+  let html="";S.groups=null;
+  if(S.group==="keine"||S.group==="jahr"&&S.q)html=byYear(rows);
+  else if(S.group==="jahr"){
+    if(S.year!==null)html=yearHtml(rows);
+    else if((S.status!=="alle"||S.cat!=="alle")&&rows.length<=N_FLAT)html=byYear(rows);
+    else{S.groups=groupRows(rows);html=homeHtml(rows)}
   }else{
     S.groups=groupRows(rows);
     for(const g of S.groups){
-      if(S.group==="vorgang"&&!g.key){html+=g.docs.map(cardHtml).join("");continue} // Briefe ohne Vorgang einzeln
-      const open=isGrpOpen(g.key),allSel=!!S.sel&&g.docs.every(d=>S.sel.has(d.id));
-      html+=`<button type="button" class="grp${allSel?" allsel":""}" data-grp="${esc(g.key)}" aria-expanded="${open}">${ICON_CHEV}<span class="gn">${esc(g.name)}</span><span class="c">${g.docs.length}</span></button>`;
-      if(open)html+=g.docs.map(cardHtml).join("");
+      if(S.group==="vorgang"&&!g.key){html+=`<h2 class="lh">Ohne Vorgang</h2>`+segHtml(g.docs);continue} // Briefe ohne Vorgang einzeln
+      const open=isGrpOpen(g.key);
+      html+=`<div class="gbox"><button type="button" class="grp${allSelected(g)?" allsel":""}" data-grp="${esc(g.key)}" aria-expanded="${open}"><span class="gt"><span class="gn">${esc(g.name)}</span><span class="c">${grpSub(g.docs)}</span></span>${ICON_CHEV}</button>${open?segHtml(g.docs):""}</div>`;
     }
   }
   list.innerHTML=html;
@@ -222,7 +255,7 @@ function filterBody(all,cnt,stF){
    <div class="sec fsec"><h3>Kategorie</h3><div class="chips fwrap">${cats.map(c=>`<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${S.cat===c}">${c==="alle"?"Alle":esc(c)}<span class="c">${cnt(d=>(c==="alle"||d.category===c)&&stF(d))}</span></button>`).join("")}</div></div>
    <div class="sec fsec"><h3>Gruppieren</h3><div class="chips fwrap">${GROUPS.map(([k,l])=>`<button type="button" class="chip" data-group="${k}" aria-pressed="${S.group===k}">${l}</button>`).join("")}</div></div>`;
 }
-function resetFilter(){S.status="alle";S.cat="alle";S.group="jahr"}
+function resetFilter(){S.year=null;S.status="alle";S.cat="alle";S.group="jahr"}
 function openFilter(){
   sheet("Filter",`<div id="fpBody"></div>`,`<button type="button" class="btn link" data-fp="reset">Zurücksetzen</button><button type="button" class="btn primary" data-fp="done">Fertig</button>`);
   const host=$("#scrim");
@@ -232,7 +265,7 @@ function openFilter(){
     if(b.dataset.fp==="reset")resetFilter();
     else if(b.dataset.status)S.status=b.dataset.status;
     else if(b.dataset.cat)S.cat=b.dataset.cat;
-    else if(b.dataset.group)S.group=b.dataset.group;
+    else if(b.dataset.group){S.group=b.dataset.group;S.year=null}
     render()});
   render();
 }
@@ -244,16 +277,17 @@ $("#actChips").addEventListener("click",e=>{const b=e.target.closest("[data-f]")
 /* Mehrfachauswahl: langes Drücken startet die Auswahl, danach Antippen zum Hinzufügen/Entfernen */
 const LP={t:null,x:0,y:0,fired:false};
 $("#list").addEventListener("pointerdown",e=>{LP.fired=false;clearTimeout(LP.t);
-  const g=e.target.closest(".grp[data-grp]");if(g){LP.x=e.clientX;LP.y=e.clientY;LP.t=setTimeout(()=>{LP.fired=true;selectGrp(g.dataset.grp)},500);return}
+  const g=e.target.closest("[data-grp]");if(g){LP.x=e.clientX;LP.y=e.clientY;LP.t=setTimeout(()=>{LP.fired=true;selectGrp(g.dataset.grp)},500);return}
   const b=e.target.closest(".card[data-id]");if(!b||S.sel)return;
   LP.x=e.clientX;LP.y=e.clientY;LP.t=setTimeout(()=>{LP.fired=true;startSel(b.dataset.id)},500)});
 $("#list").addEventListener("pointermove",e=>{if(LP.t&&Math.hypot(e.clientX-LP.x,e.clientY-LP.y)>10){clearTimeout(LP.t);LP.t=null}});
 ["pointerup","pointercancel"].forEach(ev=>$("#list").addEventListener(ev,()=>{clearTimeout(LP.t);LP.t=null}));
-$("#list").addEventListener("contextmenu",e=>{const g=e.target.closest(".grp[data-grp]");if(g){e.preventDefault();if(!LP.fired){clearTimeout(LP.t);LP.fired=true;selectGrp(g.dataset.grp)}return}
+$("#list").addEventListener("contextmenu",e=>{const g=e.target.closest("[data-grp]");if(g){e.preventDefault();if(!LP.fired){clearTimeout(LP.t);LP.fired=true;selectGrp(g.dataset.grp)}return}
   const b=e.target.closest(".card[data-id]");if(!b)return;e.preventDefault();
   if(!S.sel&&!LP.fired){clearTimeout(LP.t);LP.fired=true;startSel(b.dataset.id)}});
 $("#list").addEventListener("click",e=>{
-  const g=e.target.closest(".grp[data-grp]");if(g){if(LP.fired){LP.fired=false;return}return toggleGrp(g.dataset.grp)}
+  const g=e.target.closest("[data-grp]");if(g){if(LP.fired){LP.fired=false;return}return g.classList.contains("tile")?openYear(g.dataset.grp):toggleGrp(g.dataset.grp)}
+  if(e.target.closest("[data-year]"))return closeYear();
   const b=e.target.closest("[data-id]");if(!b)return;
   if(LP.fired){LP.fired=false;return}
   if(S.sel){toggleSel(b.dataset.id);return}

@@ -22,7 +22,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 - `manifest.webmanifest`, Icons.
 
 ## Daten
-- Auf dem Gerät: IndexedDB mit den Stores `docs`, `files`, `meta`. Kleinkram in `localStorage` (`gtok`, `gscope`, `glog`, `grp` usw.).
+- Auf dem Gerät: IndexedDB mit den Stores `docs`, `files`, `meta`. Kleinkram in `localStorage` (`gtok`, `gscope`, `glog` usw.).
 - In Google Drive: `Dokumente/<Kategorie>/<Jahr>/<Datum>_<Absender>_<Betreff>.pdf`, Angaben je Brief als versteckte App-Felder an der Datei (Wahrheit), Index-Datei nur noch Sicherung (OCR-Text, sofort bei neuem Text, sonst täglich), tägliche Sicherungen unter `_App-Daten/Sicherungen`. Abgleich über die Drive-Änderungsliste.
 - Google-Anmeldung per OAuth-Token-Flow im Browser (`GOOGLE_CLIENT_ID` in `index.html`, Cloud-Projekt 592336920931). Voller Drive-Zugriff (`drive`, seit v14 für Eingang und Kategorie-Ordner) und `calendar.events`. Der einmalige Import aus Drive und Gmail ist seit v28 entfernt. Bewusst kein Anmeldefenster (Google Identity Services): der stille Neu-Login im Hintergrund braucht die Weiterleitung. Umsortieren per Liste `dokumente-umsortieren.json` (siehe Konzept Punkt 14).
 
@@ -31,6 +31,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 - Stil im bestehenden Code beibehalten: kompaktes Vanilla-JS, Hilfsfunktionen `$`, `esc`, `fold`, `dfmt`, Zustand in `S`, Anzeige über `render()`.
 - Benutzer-Texte auf Deutsch, kurz und klar.
 - Bausteine: Schnellfilter `#stGroup` (Alle/Offen/Erledigt, `QUICK`), Split-Button `#fabWrap` (Eingang + Menü `#addMenu`: In Drive scannen = Ordner „0 Eingang“ in Drive öffnen, PDF vom Handy), schwebende Werkzeugleiste `#viewBar` in der Ansicht (Öffnen, Erledigt/Wieder offen, Teilen, Bearbeiten; Text kopieren steht unter „Erkannter Text“), gewellte Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
+- Startseite (seit v49): `homeHtml()` zeigt die neuesten Briefe und eine Kachel je Jahr (`.tile`), `yearHtml()` das geöffnete Jahr (`S.year`, `openYear`/`closeYear`, Zurück-Taste über `history`). Andere Gruppierungen: Karten `.gbox`/`.grp`. Verbundene Briefkarten: `.cseg` (nicht `.seg`, das ist die Button Group).
 - Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt offene Briefe auf erledigt (Snackbar mit „Rückgängig“, `toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
   ```
