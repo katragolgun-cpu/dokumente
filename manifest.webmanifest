@@ -8,7 +8,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f9f9ff",
-  "theme_color": "#f9f9ff",
+  "theme_color": "#1f3f94",
   "share_target": {
     "action": "./share",
     "method": "POST",

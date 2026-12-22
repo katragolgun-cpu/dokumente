@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v49";
+const APP_VERSION="v50";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -35,9 +35,7 @@ const DEFAULT_CATEGORIES=[
   {name:"Versicherung/Bank",keywords:["versicherung","versicherungsschein","police","beitragsanpassung","sparkasse","volksbank","bank","konto","kontoauszug","kredit","darlehen","depot","kreditkarte","axa","allianz","huk","schufa"]},
   {name:"Behörden/Sonstiges",keywords:["stadt","amt","behörde","familienkasse","kindergeld","rentenversicherung","kita","schule","bürgeramt","beitragsservice","rundfunk","telekom","vodafone","vertrag"]}
 ];
-const DEFAULT_SETTINGS={categories:DEFAULT_CATEGORIES,soonDays:14,calOn:false,remindDays:3,lastBackup:null};
-const STATUS={neu:"Neu",todo:"Zu erledigen",erledigt:"Erledigt"};
-const STATUS_CLS={neu:"s-neu",todo:"s-todo",erledigt:"s-ok"};
+const DEFAULT_SETTINGS={categories:DEFAULT_CATEGORIES,lastBackup:null};
 const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"jahr",open:{},year:null,q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
 
 const $=s=>document.querySelector(s);
@@ -85,21 +83,14 @@ function snippet(d,q){
 }
 
 /* ================= Liste ================= */
-const isOpen=d=>d.status!=="erledigt";
-function dueInfo(d){
-  if(!d.deadline||!isOpen(d))return null;
-  const n=days(today(),d.deadline);
-  return {n,text:n<0?`seit ${-n} Tag${n===-1?"":"en"} abgelaufen`:n===0?"heute":n===1?"morgen":`in ${n} Tagen`,over:n<0,soon:n<=S.settings.soonDays};
-}
 const ICON_LINK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
-const ICON_DOC=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>`;
 const thumbCache=new Map();
 async function thumbUrl(d){
   if(!d.thumbId)return null;if(thumbCache.has(d.thumbId))return thumbCache.get(d.thumbId);
   const f=await dbGet("files",d.thumbId).catch(()=>null);if(!f)return null;const u=URL.createObjectURL(f.blob);thumbCache.set(d.thumbId,u);return u;
 }
 /* ================= Gruppierung ================= */
-const GROUPS=[["keine","Keine"],["kategorie","Kategorie"],["absender","Absender"],["jahr","Jahr"],["status","Status"],["vorgang","Vorgang"]];
+const GROUPS=[["keine","Keine"],["kategorie","Kategorie"],["absender","Absender"],["jahr","Jahr"],["vorgang","Vorgang"]];
 // Start (seit v49): neueste Briefe und eine Kachel je Jahr; Kachel öffnet die Jahresansicht (S.year). Andere Gruppierungen: Karten zum Aufklappen, Wahl gilt bis zum Schließen der App
 try{localStorage.removeItem("grp")}catch{}
 // Absender grob vereinheitlichen: Groß-/Kleinschreibung, Satzzeichen, Rechtsformen ignorieren
@@ -126,7 +117,6 @@ function groupRows(rows){
   else if(m==="vorgang"){gf=d=>d.vg?{key:d.vg,name:d.vgName||"Vorgang"}:{key:"",name:"Ohne Vorgang"};
     const last=new Map();for(const d of rows)if(d.vg&&docDate(d)>(last.get(d.vg)||""))last.set(d.vg,docDate(d));
     order=(a,b)=>!a.key-!b.key||(last.get(b.key)||"").localeCompare(last.get(a.key)||"")}
-  else if(m==="status"){const o=["neu","todo","erledigt"];gf=d=>{const k=STATUS[d.status]?d.status:"neu";return {key:k,name:STATUS[k]}};order=(a,b)=>o.indexOf(a.key)-o.indexOf(b.key)}
   const map=new Map();
   for(const d of rows){const g=gf(d);if(!map.has(g.key))map.set(g.key,{...g,docs:[]});map.get(g.key).docs.push(d)}
   const out=[...map.values()].sort(order);
@@ -136,7 +126,7 @@ function groupRows(rows){
 }
 const MONTHS=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 const N_NEW=3,N_FLAT=20; // Zahl der neuesten Briefe auf der Startseite; bis zu so vielen Treffern zeigt ein Filter gleich alle Briefe
-function grpSub(docs){const n=docs.length,o=docs.filter(isOpen).length;return `${n} Brief${n===1?"":"e"}${o&&S.status==="alle"?`, ${o} offen`:""}`}
+function grpSub(docs){return `${docs.length} Brief${docs.length===1?"":"e"}`}
 const segHtml=docs=>`<div class="cseg">${docs.map(cardHtml).join("")}</div>`;
 // Briefe in Abschnitten mit Überschrift (Jahr oder Monat); Reihenfolge der Briefe bleibt
 function sectionsHtml(rows,keyOf,nameOf){
@@ -175,44 +165,35 @@ function selectGrp(k){
 }
 const BTN_X=`<button type="button" class="iconbtn xbtn" data-act="close" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
 const ICON_CHEV=`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`;
+const ICON_STAR=`<svg class="star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>`;
+// Kreis mit Anfangsbuchstaben; Farbton fest je Kategorie
+const catTone=c=>{let h=0;for(const ch of String(c||""))h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)%4};
+// Kurzes Datum im laufenden Jahr und in der Jahresansicht, sonst mit Jahr
+function dshort(s){if(!s)return "";const y=s.slice(0,4);return y===S.year||y===today().slice(0,4)?`${+s.slice(8,10)}. ${MONTHS[+s.slice(5,7)-1]?.slice(0,3)||""}${MONTHS[+s.slice(5,7)-1]?.length>4?".":""}`:dfmt(s)}
 function cardHtml(d){
-  const i=dueInfo(d),sn=S.q?snippet(d,S.q):"";
-  const on=S.sel?.has(d.id),showCat=!!d.category&&S.cat==="alle"&&S.group!=="kategorie";
-  return `<button type="button" class="card st-${esc(d.status||"neu")}${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}>
-      <span class="thw sh-${catShape(d.category)}" aria-hidden="true">${d.thumbId?`<img class="th" data-thumb="${d.thumbId}" alt="">`:`<span class="th ph">${ICON_DOC}</span>`}</span>
+  const sn=S.q?snippet(d,S.q):"",on=S.sel?.has(d.id),nm=d.sender||"Unbekannter Absender";
+  return `<button type="button" class="card${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}>
+      <span class="av tone-${catTone(d.category)}" aria-hidden="true">${esc((/[\p{L}\p{N}]/u.exec(nm)||["?"])[0].toUpperCase())}</span>
       <span class="body">
-        <span class="r1"><span class="snd">${esc(d.sender||"Unbekannter Absender")}</span><span class="dt">${dfmt(docDate(d))}</span></span>
+        <span class="r1"><span class="snd">${esc(nm)}</span><span class="dt">${dshort(docDate(d))}</span></span>
         <span class="sbj">${esc(d.subject||"Ohne Betreff")}</span>
-        <span class="meta">${showCat?`<span class="cat">${esc(d.category)}</span>`:""}<span class="vh">Status: ${STATUS[d.status]||"Neu"}.</span>${i?`<span class="stamp ${i.over||i.n<=3?"s-bad":"s-todo"}">${esc(d.deadlineKind||"Frist")} ${i.text}</span>`:""}${d.vg&&S.group!=="vorgang"&&(S.vgN?.get(d.vg)||0)>1?`<span class="vgb">${ICON_LINK}${S.vgN.get(d.vg)}<span class="vh"> verknüpft</span></span>`:""}${(d.tags||[]).slice(0,i?0:2).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</span>
         ${sn?`<span class="hit">${sn}</span>`:""}
-      </span></button>`;
+      </span><span class="fav${d.fav?" on":""}" data-fav="${d.id}">${ICON_STAR}<span class="vh">${d.fav?"Favorit, Stern entfernen":"Als Favorit markieren"}</span></span></button>`;
 }
 function render(){
   if(!S.loaded)return;
   const all=live();
   S.vgN=new Map();for(const d of all)if(d.vg)S.vgN.set(d.vg,(S.vgN.get(d.vg)||0)+1);
-  $("#sub").textContent=all.length?`${all.length} Dokument${all.length===1?"":"e"}${S.settings.driveLinked?" · in Google Drive":""}`:"Briefe erfassen und wiederfinden";
-  // Fristen
-  const due=all.map(d=>({d,i:dueInfo(d)})).filter(x=>x.i&&x.i.soon).sort((a,b)=>a.d.deadline.localeCompare(b.d.deadline));
-  const box=$("#dueBox");box.hidden=!due.length||!!S.q||!!S.sel||S.year!==null;
-  if(due.length){const n=S.dueAll?due.length:3;
-    box.innerHTML=`<h2>Bald fällig <span class="n">${due.length}</span></h2>`+due.slice(0,n).map(({d,i})=>`<button type="button" class="due-item${i.over?" over":""}" data-id="${d.id}">
-      <span class="t">${esc(d.sender||"Unbekannt")}<span class="s">${esc(d.deadlineKind||"Frist")}: ${esc(d.subject||"")}</span></span><span class="d">${i.text}</span></button>`).join("")
-      +(due.length>3?`<button type="button" class="due-more" data-due="more">${S.dueAll?"Weniger anzeigen":`${due.length-3} weitere anzeigen`}</button>`:"")}
   // Filter
   const cnt=f=>all.filter(f).length;
-  const sts=STS;
-  const stF=(sts.find(s=>s[0]===S.status)||sts[0])[2];
-  const stL=(sts.find(s=>s[0]===S.status)||sts[0])[1],grL=(GROUPS.find(g=>g[0]===S.group)||GROUPS[0])[1];
-  const quick=QUICK.some(q=>q[0]===S.status);
-  const nAct=(!quick)+(S.cat!=="alle")+(S.group!=="jahr");
+  const stF=(STS.find(s=>s[0]===S.status)||STS[0])[2],grL=(GROUPS.find(g=>g[0]===S.group)||GROUPS[0])[1];
+  const nAct=(S.cat!=="alle")+(S.group!=="jahr");
   $("#fBadge").hidden=!nAct;$("#fBadge").textContent=nAct;$("#btnFilter").setAttribute("aria-pressed",String(!!nAct));
   // Zeile mit aktiven Filtern (Start: alle Briefe): Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
   $("#actChips").hidden=!!S.q||!!S.sel||!nAct;
   $("#stGroup").hidden=!!S.q||!!S.sel;
-  $("#stGroup").innerHTML=QUICK.map(([k,l])=>`<button type="button" data-qs="${k}" aria-pressed="${S.status===k}">${l}<span class="c">${cnt((STS.find(x=>x[0]===k)||STS[0])[2])}</span></button>`).join("");
-  $("#actChips").innerHTML=(quick?""
-      :`<button type="button" class="chip on" data-f="status" aria-label="Status ${stL} entfernen">${stL}<span class="c">${cnt(stF)}</span><span class="x" aria-hidden="true">×</span></button>`)
+  $("#stGroup").innerHTML=STS.map(([k,l,f])=>`<button type="button" data-qs="${k}" aria-pressed="${S.status===k}">${l}<span class="c">${cnt(f)}</span></button>`).join("");
+  $("#actChips").innerHTML=""
     +(S.cat!=="alle"?`<button type="button" class="chip on" data-f="cat" aria-label="Kategorie ${esc(S.cat)} entfernen">${esc(S.cat)}<span class="x" aria-hidden="true">×</span></button>`:"")
     +(S.group!=="jahr"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung zurücksetzen">${S.group==="keine"?"Ohne Gruppierung":"Nach "+grL}<span class="x" aria-hidden="true">×</span></button>`:"");
   if($("#fpBody"))$("#fpBody").innerHTML=filterBody(all,cnt,stF);
@@ -225,12 +206,12 @@ function render(){
   updateSelBar();updateInBar();
   const list=$("#list");
   if(!all.length){list.innerHTML=`<div class="empty">Noch keine Dokumente.<br>Brief mit dem Drive-Scanner scannen und in „Dokumente/0 Eingang“ speichern. Dann hier auf „Eingang“ tippen.</div>`;return}
-  if(!rows.length&&(S.q||S.group!=="jahr"||S.year===null)){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
+  if(!rows.length&&(S.q||S.group!=="jahr"||S.year===null)){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":S.status==="fav"?"Noch keine Favoriten.<br>Stern antippen oder Brief nach rechts wischen.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
   let html="";S.groups=null;
   if(S.group==="keine"||S.group==="jahr"&&S.q)html=byYear(rows);
   else if(S.group==="jahr"){
     if(S.year!==null)html=yearHtml(rows);
-    else if((S.status!=="alle"||S.cat!=="alle")&&rows.length<=N_FLAT)html=byYear(rows);
+    else if(S.status==="fav"||S.cat!=="alle"&&rows.length<=N_FLAT)html=byYear(rows);
     else{S.groups=groupRows(rows);html=homeHtml(rows)}
   }else{
     S.groups=groupRows(rows);
@@ -241,18 +222,13 @@ function render(){
     }
   }
   list.innerHTML=html;
-  list.querySelectorAll("img[data-thumb]").forEach(async img=>{const d=S.docs.find(x=>x.thumbId===img.dataset.thumb);const u=d&&await thumbUrl(d);if(u)img.src=u;else img.replaceWith(Object.assign(document.createElement("span"),{className:"th ph",innerHTML:ICON_DOC}))});
 }
 /* ================= Filter (Panel von unten) ================= */
-// Schnellfilter oben (Button Group); Neu und Zu erledigen nur im Filter-Panel
-const QUICK=[["alle","Alle"],["offen","Offen"],["erledigt","Erledigt"]];
-// Feste Form je Kategorie für das Vorschaubild (6 Formen)
-function catShape(c){let h=0;for(const ch of String(c||""))h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)%6}
-const STS=[["alle","Alle",()=>true],["offen","Offen",d=>isOpen(d)],["neu","Neu",d=>d.status==="neu"],["todo","Zu erledigen",d=>d.status==="todo"],["erledigt","Erledigt",d=>d.status==="erledigt"]];
+// Schnellfilter oben (Button Group)
+const STS=[["alle","Alle",()=>true],["fav","Favoriten",d=>!!d.fav]];
 function filterBody(all,cnt,stF){
   const cats=["alle",...catNames()];
-  return `<div class="sec fsec"><h3>Status</h3><div class="chips fwrap">${STS.map(([k,l,f])=>`<button type="button" class="chip" data-status="${k}" aria-pressed="${S.status===k}">${l}<span class="c">${cnt(f)}</span></button>`).join("")}</div></div>
-   <div class="sec fsec"><h3>Kategorie</h3><div class="chips fwrap">${cats.map(c=>`<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${S.cat===c}">${c==="alle"?"Alle":esc(c)}<span class="c">${cnt(d=>(c==="alle"||d.category===c)&&stF(d))}</span></button>`).join("")}</div></div>
+  return `<div class="sec fsec"><h3>Kategorie</h3><div class="chips fwrap">${cats.map(c=>`<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${S.cat===c}">${c==="alle"?"Alle":esc(c)}<span class="c">${cnt(d=>(c==="alle"||d.category===c)&&stF(d))}</span></button>`).join("")}</div></div>
    <div class="sec fsec"><h3>Gruppieren</h3><div class="chips fwrap">${GROUPS.map(([k,l])=>`<button type="button" class="chip" data-group="${k}" aria-pressed="${S.group===k}">${l}</button>`).join("")}</div></div>`;
 }
 function resetFilter(){S.year=null;S.status="alle";S.cat="alle";S.group="jahr"}
@@ -260,10 +236,9 @@ function openFilter(){
   sheet("Filter",`<div id="fpBody"></div>`,`<button type="button" class="btn link" data-fp="reset">Zurücksetzen</button><button type="button" class="btn primary" data-fp="done">Fertig</button>`);
   const host=$("#scrim");
   host.addEventListener("click",e=>{
-    const b=e.target.closest("[data-status],[data-cat],[data-group],[data-fp]");if(!b)return;
+    const b=e.target.closest("[data-cat],[data-group],[data-fp]");if(!b)return;
     if(b.dataset.fp==="done")return closeSheet();
     if(b.dataset.fp==="reset")resetFilter();
-    else if(b.dataset.status)S.status=b.dataset.status;
     else if(b.dataset.cat)S.cat=b.dataset.cat;
     else if(b.dataset.group){S.group=b.dataset.group;S.year=null}
     render()});
@@ -272,7 +247,7 @@ function openFilter(){
 $("#btnFilter").addEventListener("click",()=>openFilter());
 $("#actChips").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;const f=b.dataset.f;
   if(f==="open")return openFilter();
-  if(f==="cat")S.cat="alle";else if(f==="group")S.group="jahr";else if(f==="status")S.status="alle";
+  if(f==="cat")S.cat="alle";else if(f==="group")S.group="jahr";
   render()});
 /* Mehrfachauswahl: langes Drücken startet die Auswahl, danach Antippen zum Hinzufügen/Entfernen */
 const LP={t:null,x:0,y:0,fired:false};
@@ -290,22 +265,22 @@ $("#list").addEventListener("click",e=>{
   if(e.target.closest("[data-year]"))return closeYear();
   const b=e.target.closest("[data-id]");if(!b)return;
   if(LP.fired){LP.fired=false;return}
+  if(!S.sel&&e.target.closest("[data-fav]"))return toggleFav(b.dataset.id);
   if(S.sel){toggleSel(b.dataset.id);return}
   openView(b.dataset.id)});
-/* Wischen nach rechts = erledigt (mit Rückgängig). Nur außerhalb der Mehrfachauswahl und nur für offene Briefe. */
+/* Wischen nach rechts = Favorit an/aus (mit Rückgängig). Nur außerhalb der Mehrfachauswahl. */
 const SW={id:null,x:0,y:0,dx:0,on:false,card:null,wrap:null,block:false};
-const ICON_CHECK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
-async function setDocStatus(d,s){d.status=s;d.updatedAt=new Date().toISOString();await dbPut("docs",d);render();scheduleSync()}
-async function swipeDone(id){
-  const d=live().find(x=>x.id===id);if(!d)return;const old=d.status;
-  await setDocStatus(d,"erledigt");try{navigator.vibrate?.(15)}catch{}
-  toast("Als erledigt markiert",{label:"Rückgängig",fn:()=>setDocStatus(d,old)});
+async function setFav(d,on){d.fav=on;d.updatedAt=new Date().toISOString();await dbPut("docs",d);render();scheduleSync()}
+async function toggleFav(id,after){
+  const d=live().find(x=>x.id===id);if(!d)return;const old=!!d.fav;
+  await setFav(d,!old);after?.();try{navigator.vibrate?.(15)}catch{}
+  toast(old?"Favorit entfernt":"Als Favorit markiert",{label:"Rückgängig",fn:async()=>{await setFav(d,old);after?.()}});
 }
 function swipeEnd(){SW.id=null;SW.on=false;SW.card=null;SW.wrap=null}
 $("#list").addEventListener("pointerdown",e=>{
   if(S.sel||e.pointerType==="mouse"&&e.button!==0)return;
   const c=e.target.closest(".card[data-id]");if(!c)return;
-  const d=live().find(x=>x.id===c.dataset.id);if(!d||d.status==="erledigt")return;
+  const d=live().find(x=>x.id===c.dataset.id);if(!d)return;
   Object.assign(SW,{id:d.id,x:e.clientX,y:e.clientY,dx:0,on:false,card:c,wrap:null})});
 $("#list").addEventListener("pointermove",e=>{
   if(!SW.id)return;const dx=e.clientX-SW.x,dy=e.clientY-SW.y;
@@ -313,7 +288,7 @@ $("#list").addEventListener("pointermove",e=>{
     if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx))return swipeEnd();
     if(dx<12||dx<Math.abs(dy)*1.5)return;
     SW.on=true;clearTimeout(LP.t);LP.t=null;
-    const w=document.createElement("div");w.className="swipe";w.innerHTML=`<span class="sw-l">${ICON_CHECK}Erledigt</span>`;
+    const w=document.createElement("div");w.className="swipe";w.innerHTML=`<span class="sw-l">${ICON_STAR}${live().find(x=>x.id===SW.id)?.fav?"Stern entfernen":"Favorit"}</span>`;
     SW.card.replaceWith(w);w.appendChild(SW.card);SW.wrap=w;
     try{SW.card.setPointerCapture(e.pointerId)}catch{}
   }
@@ -323,11 +298,10 @@ $("#list").addEventListener("pointermove",e=>{
   const {card,wrap,id}=SW,go=ev==="pointerup"&&SW.dx>card.offsetWidth*.35;SW.block=true;setTimeout(()=>SW.block=false,350);
   wrap.classList.add("back");card.style.transform=go?`translateX(${card.offsetWidth}px)`:"";
   swipeEnd();
-  setTimeout(()=>{if(go)swipeDone(id);else if(wrap.isConnected){wrap.replaceWith(card)}},200)}));
+  setTimeout(()=>{if(go)toggleFav(id);else if(wrap.isConnected){wrap.replaceWith(card)}},200)}));
 $("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preventDefault();SW.block=false}},true);
-$("#dueBox").addEventListener("click",e=>{if(e.target.closest("[data-due]")){S.dueAll=!S.dueAll;return render()}const b=e.target.closest("[data-id]");if(b)openView(b.dataset.id)});
 $("#btnAdd").addEventListener("click",()=>{closeAddMenu();openInbox()});
-$("#stGroup").addEventListener("click",e=>{const b=e.target.closest("[data-qs]");if(!b)return;S.status=b.dataset.qs;render()});
+$("#stGroup").addEventListener("click",e=>{const b=e.target.closest("[data-qs]");if(!b)return;closeYear();S.status=b.dataset.qs;render()});
 /* Split-Button: Menü mit „In Drive scannen“ und „PDF vom Handy wählen“ */
 function closeAddMenu(){const m=$("#addMenu");if(m&&!m.hidden){m.hidden=true;$("#btnAddMenu").setAttribute("aria-expanded","false")}}
 $("#btnAddMenu").addEventListener("click",e=>{e.stopPropagation();const m=$("#addMenu"),open=m.hidden;m.hidden=!open;$("#btnAddMenu").setAttribute("aria-expanded",String(open))});

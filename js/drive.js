@@ -3,10 +3,10 @@
 /* ================= Google Drive und Kalender ================= */
 const GOOGLE_CLIENT_ID="592336920931-5s1klnrs64841o02016jk7mknm248rdf.apps.googleusercontent.com";
 // Voller Drive-Zugriff: nötig, um Scans aus „Dokumente/0 Eingang“ und selbst angelegte Kategorie-Ordner zu sehen
-const DRIVE_SCOPE="https://www.googleapis.com/auth/drive",CAL_SCOPE="https://www.googleapis.com/auth/calendar.events";
+const DRIVE_SCOPE="https://www.googleapis.com/auth/drive";
 const API="https://www.googleapis.com/drive/v3/files",UPLOAD="https://www.googleapis.com/upload/drive/v3/files",CAL="https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const DATA_NAME="dokumente-daten.json",FOLDER_NAME="Dokumente",INBOX_NAME="0 Eingang",NOCAT=new Set([INBOX_NAME,"Eingang","_App-Daten"]);
-const G={token:null,exp:0,busy:false,dirty:false,last:null,err:null,timer:null,calErr:false};
+const G={token:null,exp:0,busy:false,dirty:false,last:null,err:null,timer:null};
 const LOCAL_KEYS=["md5Filled","lastIndexUp","lastTextHash","changesToken","lastFull","metaBackup","driveDataMd5","lastUpHash","driveInboxId","driveLinked","lastBackup","driveFolderId","driveDataId","driveAppId","driveFolderMap","driveSnapId","lastSnapshot","calOn"];
 try{const t=JSON.parse(localStorage.getItem("gtok")||"null");if(t&&t.exp>Date.now()){G.token=t.token;G.exp=t.exp}}catch{}
 const tokenValid=()=>!!G.token&&Date.now()<G.exp-60000;
@@ -16,7 +16,7 @@ function connectDrive(silent){
   const state=uid();
   glog((silent?"Stille ":"")+"Anmeldung gestartet");
   try{localStorage.setItem("gstate",JSON.stringify({state,silent:!!silent}))}catch{}
-  const p=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:"token",scope:[DRIVE_SCOPE,S.settings.calOn?CAL_SCOPE:""].filter(Boolean).join(" "),include_granted_scopes:"true",state});
+  const p=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:"token",scope:DRIVE_SCOPE,include_granted_scopes:"true",state});
   if(silent)p.set("prompt","none");
   location.href="https://accounts.google.com/o/oauth2/v2/auth?"+p.toString();
 }
@@ -106,7 +106,7 @@ function metaFromDrive(d,f){
   Object.assign(d,{sender:p.sender||"",subject:p.subject||"",letterDate:p.date||"",ref:p.ref||"",refLabel:p.refLabel||"",amount:p.amount?+p.amount:null,
     deadline:p.deadline||"",deadlineKind:p.dlKind||"",status:p.status||"neu",tags:p.tags?p.tags.split(", ").filter(Boolean):[],note:p.note||"",
     summary:f.description&&f.description!==fb?f.description:(d.summary||"")});
-  if(p.pages)d.pages=+p.pages;if(p.cal)d.calId=p.cal;d.vg=p.vg||"";d.vgName=p.vgn||"";
+  if("fav" in p)d.fav=p.fav==="1";if(p.pages)d.pages=+p.pages;if(p.cal)d.calId=p.cal;d.vg=p.vg||"";d.vgName=p.vgn||"";
   const att=(p.att||"").split(",").filter(Boolean);
   if(att.length&&!(d.attachments||[]).length)d.attachments=att.map((id,i)=>({name:`Anlage ${i+1}`,driveId:id}));
   return d;
@@ -115,6 +115,7 @@ function driveMeta(d){
   const p={dk:d.id,v:"1",sender:d.sender,subject:d.subject,date:d.letterDate,ref:d.ref,refLabel:d.refLabel,amount:d.amount!=null?String(d.amount):"",
     deadline:d.deadline,dlKind:d.deadlineKind,status:d.status,tags:(d.tags||[]).join(", "),note:d.note,cr:(d.createdAt||"").slice(0,10),
     att:(d.attachments||[]).map(a=>a.driveId).filter(Boolean).join(","),cal:d.calId||"",pages:d.pages?String(d.pages):"",vg:d.vg||"",vgn:d.vg?(d.vgName||""):""};
+  if(d.fav!==undefined)p.fav=d.fav?"1":""; // nur bei je markierten Briefen, damit nicht alle Dateien neu geschrieben werden
   const appProperties={};for(const [k,v] of Object.entries(p))appProperties[k]=propFit(k,v);
   return {appProperties,description:String(d.summary||[d.sender,d.subject].filter(Boolean).join(" · ")).slice(0,4000)};
 }
@@ -355,7 +356,6 @@ async function rereadAll(){
     if(p.deadline&&!d.deadline){d.deadline=p.deadline;d.deadlineKind=p.deadlineKind}
     if(!(d.tags||[]).length&&p.tags?.length)d.tags=[...p.tags];
     set("summary",p.summary);
-    if(d.deadline&&d.status==="neu")d.status="todo";
     if(JSON.stringify(d)!==before)filled++;
     d.text=t;d.ocrSrc="google";d.updatedAt=new Date().toISOString();await dbPut("docs",d);n++;
     if(n%10===0)scheduleSync();
@@ -377,38 +377,6 @@ async function takeInbox(f){
     if(e.code==="gone"){S.inbox=S.inbox.filter(x=>x.id!==f.id);updateInboxN()}}
 }
 
-/* ---- Kalender: Frist als ganztägiger Termin, Erinnerung um 9 Uhr x Tage vorher und am Vortag ---- */
-function calWanted(d){return S.settings.calOn&&d.deadline&&d.status!=="erledigt"}
-function calKey(d){return [d.deadline,d.deadlineKind,d.sender,d.subject,S.settings.remindDays,d.url||""].join("|")}
-function calBody(d){
-  const end=Letter.addDays(d.deadline,1),n=Math.max(1,Math.min(27,S.settings.remindDays||3));
-  const mins=[...new Set([(n-1)*1440+900,900])];
-  return {summary:`${d.deadlineKind||"Frist"}: ${d.sender||""}${d.subject?" – "+d.subject:""}`.slice(0,200),
-    description:[d.summary,d.url?"Dokument: "+d.url:"","Eingetragen von der App „Dokumente“."].filter(Boolean).join("\n\n"),
-    start:{date:d.deadline},end:{date:end},transparency:"transparent",
-    reminders:{useDefault:false,overrides:mins.map(m=>({method:"popup",minutes:m}))},
-    extendedProperties:{private:{dokumenteId:d.id}}};
-}
-async function calSync(map){
-  if(!S.settings.calOn&&![...map.values()].some(d=>d.calId))return;
-  try{
-    for(const d of map.values()){
-      if(calWanted(d)){
-        const k=calKey(d);if(d.calId&&d.calKey===k)continue;
-        if(d.calId){
-          try{await gfetch(`${CAL}/${d.calId}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(calBody(d))})}
-          catch(e){if(e.code!=="gone")throw e;d.calId=null}
-        }
-        if(!d.calId){const r=await (await gfetch(CAL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(calBody(d))})).json();d.calId=r.id;glog("Kalender: "+dfmt(d.deadline)+" "+(d.sender||""))}
-        d.calKey=k;d.updatedAt=new Date().toISOString();
-      }else if(d.calId){
-        try{await gfetch(`${CAL}/${d.calId}`,{method:"DELETE"})}catch(e){if(e.code!=="gone")throw e}
-        d.calId=null;d.calKey=null;d.updatedAt=new Date().toISOString();glog("Kalender-Termin entfernt: "+(d.sender||""));
-      }
-    }
-    G.calErr=false;
-  }catch(e){if(e.code==="auth")throw e;G.calErr=true;glog(e.code==="forbidden"?"Kalender: kein Zugriff – Kalender-API freigegeben und beim Verbinden erlaubt?":"Kalender nicht erreichbar")}
-}
 // Konto der App merken: Drive-Links öffnen dann ohne Kontoauswahl (authuser)
 async function driveEmail(){
   try{if(localStorage.getItem("gmail"))return}catch{}
@@ -472,7 +440,6 @@ async function syncNow(){
       }
     }
     await writeDriveMeta(map);
-    await calSync(map);
     // Gelöschte: Dateien in den Papierkorb, Termine entfernen
     for(const t of [...S.trash]){
       try{if(t.kind==="cal")await gfetch(`${CAL}/${t.id}`,{method:"DELETE"});else await gfetch(`${API}/${t.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})})}

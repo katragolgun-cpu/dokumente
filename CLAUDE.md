@@ -14,7 +14,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 
 ## Dateien
 - `index.html` – Gerüst (HTML), lädt `css/app.css` und die Skripte unten in fester Reihenfolge.
-- `css/app.css` – Aussehen nach Material 3 Expressive, nur hell, kein Dunkelmodus, Grundton Blau. Farben als Material-3-Rollen in `:root` (`--primary`, `--surface-…`, `--tertiary-container` usw.); ältere Namen (`--accent`, `--ink` …) zeigen darauf. Bewegung über Federn als CSS `linear()`: `--spring` (räumlich, leichtes Überschwingen), `--spring-fast` (kleine Teile), `--effects` (Farbe, ohne Überschwingen). Formwechsel über `border-radius`-Übergänge (Knöpfe beim Drücken, Button Groups, Vorschaubild bei Auswahl). Vorschaubild-Form je Kategorie: `catShape()` -> Klassen `sh-0` … `sh-5`. Keine Großbuchstaben-Überschriften, keine Monospace-Schrift für Zahlen. Eingangsordner heißt `0 Eingang` (steht in Drive oben).
+- `css/app.css` – Aussehen nach Material 3 Expressive, nur hell, kein Dunkelmodus, Grundton Blau. Farben als Material-3-Rollen in `:root` (`--primary`, `--surface-…`, `--tertiary-container` usw.); ältere Namen (`--accent`, `--ink` …) zeigen darauf. Bewegung über Federn als CSS `linear()`: `--spring` (räumlich, leichtes Überschwingen), `--spring-fast` (kleine Teile), `--effects` (Farbe, ohne Überschwingen). Formwechsel über `border-radius`-Übergänge (Knöpfe beim Drücken, Button Groups, Vorschaubild bei Auswahl). Briefzeile mit Kreis und Anfangsbuchstaben, Farbton je Kategorie: `catTone()` -> `tone-0` … `tone-3`. Blauer Kopf `.apphead` (`--head`), Grund `--page`. Keine Großbuchstaben-Überschriften, keine Monospace-Schrift für Zahlen. Eingangsordner heißt `0 Eingang` (steht in Drive oben).
 - `js/*.js` – die App als klassische Skripte (keine Module, gemeinsame globale Namen), Reihenfolge: `basis.js` (Speicher, Zustand, Suche, Liste, Gruppierung, Filter), `bausteine.js` (Sheets, Großansicht), `erfassen.js` (Formular, Ansicht, Löschen, Mehrfachauswahl, Teilen), `einstellungen.js`, `scanner.js` (Texterkennung, PDF), `drive.js` (Google Drive, Kategorien, Eingang, Kalender, Abgleich), `import.js` (Teilen-Menü, Fortschrittszeile, Umsortieren), `start.js`. Beim Laden nur Funktionen aus früheren Dateien direkt aufrufen.
 - `tests/test_app.py` – Browser-Tests mit nachgebildeter Drive-API (nur ausgedachte Daten).
 - `parser.js` – `Letter.parseLetter(text, ctx)`: Absender, Betreff, Datum, Aktenzeichen, Betrag, Frist, Kategorie, Schlagwörter, Kurzinfo. Nur Regeln. Stellt auch `Letter.fold` bereit.
@@ -24,21 +24,23 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 ## Daten
 - Auf dem Gerät: IndexedDB mit den Stores `docs`, `files`, `meta`. Kleinkram in `localStorage` (`gtok`, `gscope`, `glog` usw.).
 - In Google Drive: `Dokumente/<Kategorie>/<Jahr>/<Datum>_<Absender>_<Betreff>.pdf`, Angaben je Brief als versteckte App-Felder an der Datei (Wahrheit), Index-Datei nur noch Sicherung (OCR-Text, sofort bei neuem Text, sonst täglich), tägliche Sicherungen unter `_App-Daten/Sicherungen`. Abgleich über die Drive-Änderungsliste.
-- Google-Anmeldung per OAuth-Token-Flow im Browser (`GOOGLE_CLIENT_ID` in `index.html`, Cloud-Projekt 592336920931). Voller Drive-Zugriff (`drive`, seit v14 für Eingang und Kategorie-Ordner) und `calendar.events`. Der einmalige Import aus Drive und Gmail ist seit v28 entfernt. Bewusst kein Anmeldefenster (Google Identity Services): der stille Neu-Login im Hintergrund braucht die Weiterleitung. Umsortieren per Liste `dokumente-umsortieren.json` (siehe Konzept Punkt 14).
+- Google-Anmeldung per OAuth-Token-Flow im Browser (`GOOGLE_CLIENT_ID` in `index.html`, Cloud-Projekt 592336920931). Voller Drive-Zugriff (`drive`, seit v14 für Eingang und Kategorie-Ordner). Der einmalige Import aus Drive und Gmail ist seit v28 entfernt. Bewusst kein Anmeldefenster (Google Identity Services): der stille Neu-Login im Hintergrund braucht die Weiterleitung. Umsortieren per Liste `dokumente-umsortieren.json` (siehe Konzept Punkt 14).
+
+- Seit v50 kein Status, kein „Bald fällig“, kein Kalender mehr (Entscheidung Olgun). Felder `status`, `cal` bleiben unberührt an den Dateien; die Frist ist nur noch eine Angabe im Brief.
 
 ## Regeln für Änderungen
 - Bei jeder Änderung an App-Dateien `VERSION` in `sw.js` und `APP_VERSION` in `js/basis.js` gleich um eins erhöhen (z. B. `v12` -> `v13`). Sonst bekommt das Handy das Update nicht. `APP_VERSION` steht unten in den Einstellungen; ein Test prüft, dass beide gleich sind.
 - Stil im bestehenden Code beibehalten: kompaktes Vanilla-JS, Hilfsfunktionen `$`, `esc`, `fold`, `dfmt`, Zustand in `S`, Anzeige über `render()`.
 - Benutzer-Texte auf Deutsch, kurz und klar.
-- Bausteine: Schnellfilter `#stGroup` (Alle/Offen/Erledigt, `QUICK`), Split-Button `#fabWrap` (Eingang + Menü `#addMenu`: In Drive scannen = Ordner „0 Eingang“ in Drive öffnen, PDF vom Handy), schwebende Werkzeugleiste `#viewBar` in der Ansicht (Öffnen, Erledigt/Wieder offen, Teilen, Bearbeiten; Text kopieren steht unter „Erkannter Text“), gewellte Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
+- Bausteine: Schnellfilter `#stGroup` (Alle/Favoriten, `STS`), Split-Button `#fabWrap` (Eingang + Menü `#addMenu`: In Drive scannen = Ordner „0 Eingang“ in Drive öffnen, PDF vom Handy), schwebende Werkzeugleiste `#viewBar` in der Ansicht (Öffnen, Favorit, Teilen, Bearbeiten; Text kopieren steht unter „Erkannter Text“), gewellte Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
 - Startseite (seit v49): `homeHtml()` zeigt die neuesten Briefe und eine Kachel je Jahr (`.tile`), `yearHtml()` das geöffnete Jahr (`S.year`, `openYear`/`closeYear`, Zurück-Taste über `history`). Andere Gruppierungen: Karten `.gbox`/`.grp`. Verbundene Briefkarten: `.cseg` (nicht `.seg`, das ist die Button Group).
-- Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt offene Briefe auf erledigt (Snackbar mit „Rückgängig“, `toast(msg,{label,fn})`).
+- Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts oder Stern setzt/entfernt Favorit (`toggleFav`, App-Feld `fav`) (Snackbar mit „Rückgängig“, `toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
   ```
   for f in parser.js js/*.js sw.js; do node --check $f || echo FEHLER $f; done
   ```
 - Neue Skriptdatei: in `index.html` einbinden und in `FILES` in `sw.js` eintragen.
-- Vor jedem Hochladen `python3 tests/test_app.py` laufen lassen; neue Funktionen bekommen dort einen Test.
+- Vor jedem Hochladen `python3 tests/test_app.py` laufen lassen (Tests laufen gleichzeitig, einzelner Test: Name anhängen); neue Funktionen bekommen dort einen Test.
 - Zusätzlich Oberfläche prüfen: `python3 -m http.server`, dann mit Playwright (Chromium, Viewport 390×844, `has_touch`) Testdaten in `S.docs` setzen, `S.loaded=true`, `render()` aufrufen und Screenshot prüfen. Google-Zugriffe mit nachgestellten Antworten testen.
 - Nach dem Hochladen sagen, was nur mit Testdaten geprüft ist und was Olgun auf dem Handy testen soll.
 

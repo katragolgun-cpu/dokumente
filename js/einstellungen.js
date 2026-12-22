@@ -16,12 +16,6 @@ function openSettings(){
         ?`<button type="button" class="btn primary" data-act="sync">Jetzt abgleichen</button>`
         :`<button type="button" class="btn primary" data-act="link">Mit Google Drive verbinden</button>`}</div>
 </div>
-    <div class="sec"><h3>Fristen</h3>
-      <p class="status" style="margin:0">${s.calOn
-        ?"Jede Frist steht als ganztägiger Termin in deinem Google Kalender, mit Erinnerung."+(G.calErr?" <b>Kalender ist gerade nicht erreichbar.</b>":"")
-        :"Optional: Fristen als Termin mit Erinnerung in den Google Kalender eintragen. Erledigte Briefe werden dort wieder entfernt."}</p>
-      <div class="grid2">${field("Erinnerung (Tage vorher)","remD",s.remindDays??3,"number","",'min="1" max="27"')}${field("„Bald fällig“ ab (Tage)","soonD",s.soonDays??14,"number","",'min="1" max="90"')}</div>
-      <div class="btnrow">${s.calOn?`<button type="button" class="btn" data-act="caloff">Kalender ausschalten</button>`:`<button type="button" class="btn" data-act="calon">Google Kalender einbinden</button>`}</div></div>
     <div class="sec"><h3>Kategorien</h3>
       <p class="status" style="margin:0">Kategorien sind die Ordner in „Dokumente“ in Google Drive. Neue Kategorie beim Verarbeiten eines Scans anlegen oder direkt in Drive. Antippen zum Umbenennen, dabei wird auch der Ordner in Drive umbenannt.</p>
       ${catRows}</div>
@@ -45,8 +39,6 @@ function openSettings(){
       case "sync":if(!tokenValid()){closeSheet();return connectDrive(true)}await syncNow();if(S.edit?.mode==="settings")openSettings();return;
       case "resort":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();G.resortAsked=false;await checkResort();if(!S.edit)toast("Keine Umsortier-Liste gefunden");return;
       case "reread":if(!tokenValid()){closeSheet();return connectDrive(true)}closeSheet();return rereadAll();
-      case "calon":collectSettings();S.settings.calOn=true;await saveSettings();closeSheet();return connectDrive(false);
-      case "caloff":collectSettings();S.settings.calOn=false;await saveSettings();return openSettings();
       case "backup":return makeBackup();
       case "ren":collectSettings();return renameCategory(+b.dataset.i);
       case "restore":{const p=$("#pickBackup");p.value="";p.onchange=()=>{const f=p.files[0];if(f)restoreBackup(f)};p.click();return}
@@ -82,8 +74,6 @@ function collectSettings(){
   const s=S.settings;
   s.categories=s.categories.map((c,i)=>({name:($("#cn"+i)?.value??c.name).trim().replace(/[\\/:*?"<>|#%]+/g," ").trim()||c.name,
     keywords:($("#ck"+i)?.value??(c.keywords||[]).join(",")).split(",").map(x=>x.trim()).filter(Boolean)})).filter(c=>c.name);
-  const n=(id,def,min,max)=>{const v=+($("#"+id)?.value);return v>=min&&v<=max?Math.round(v):def};
-  s.remindDays=n("remD",s.remindDays??3,1,27);s.soonDays=n("soonD",s.soonDays??14,1,90);
 }
 function blobToB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)})}
 function exportData(){

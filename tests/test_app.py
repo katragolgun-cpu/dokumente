@@ -20,8 +20,7 @@ def serve():
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
     h = functools.partial(Quiet, directory=ROOT)
-    socketserver.TCPServer.allow_reuse_address = True
-    srv = socketserver.TCPServer(("127.0.0.1", PORT), h)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), h)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -130,11 +129,12 @@ def run(p, drive, docs, settings=None, today_snapshot=True):
 def test_start_kacheln(p):
     print("Start: neueste Briefe und Jahreskacheln, Jahresansicht")
     docs = [doc(i, letterDate="2025-%02d-05" % i, status="neu" if i < 3 else "erledigt") for i in range(1, 8)]
+    docs[0]["fav"] = docs[1]["fav"] = True
     docs += [doc(10 + i, letterDate="2023-05-%02d" % (i + 1), category="Steuern") for i in range(25)]
     dr = FakeDrive(FOLDERS + [{"id": d["driveId"], "name": d["name"], "parents": ["C_AUTO24" if d["category"] == "Auto" else "C_STEU"]} for d in docs])
     b, pg, errs = run(p, dr, docs); w = lambda: pg.wait_for_timeout(250)
     check(pg.locator(".tile").count() == 2 and pg.locator(".card").count() == 3, "3 neueste Briefe und 2 Kacheln")
-    check(pg.inner_text(".tile.cur").split("\n") == ["2025", "7 Briefe, 2 offen"], "neuestes Jahr mit Briefen hervorgehoben, Anzahl und offene")
+    check(pg.inner_text(".tile.cur").split("\n") == ["2025", "7 Briefe"], "neuestes Jahr mit Briefen hervorgehoben, Anzahl")
     check(pg.locator("#actChips").is_hidden() and pg.locator("#fBadge").is_hidden(), "Start zählt nicht als Filter")
     pg.evaluate("window.scrollTo(0,200)"); y0 = pg.evaluate("scrollY")
     pg.click(".tile >> nth=1"); w()
@@ -153,9 +153,8 @@ def test_start_kacheln(p):
     pg.fill("#q", "Absender 1"); pg.wait_for_timeout(400)
     check(pg.locator(".lh").count() == 2 and pg.locator(".yhead").count() == 0, "Suche geht über alle Jahre")
     pg.click("#qClear"); w(); pg.click("[data-year=back]"); w()
-    pg.click("[data-qs=offen]"); w()
-    check(pg.locator(".card").count() == 2 and pg.locator(".tile").count() == 0, "Offen: wenige Treffer direkt als Liste")
-    pg.click("[data-qs=erledigt]"); w(); check(pg.locator(".tile").count() == 2, "Erledigt: viele Treffer mit Kacheln")
+    pg.click("[data-qs=fav]"); w()
+    check(pg.locator(".card").count() == 2 and pg.locator(".tile").count() == 0, "Favoriten direkt als Liste")
     pg.click("[data-qs=alle]"); w()
     bx = pg.locator(".tile >> nth=0").bounding_box(); pg.mouse.move(bx["x"] + 40, bx["y"] + 20); pg.mouse.down(); pg.wait_for_timeout(650); pg.mouse.up(); w()
     check(pg.evaluate("S.sel?.size") == 7 and pg.locator(".tile.allsel").count() == 1 and pg.evaluate("S.year") is None, "langes Drücken wählt das ganze Jahr")
@@ -388,9 +387,7 @@ def test_vorschau_und_karten(p):
     pg.wait_for_timeout(2500)
     check(pg.evaluate("S.docs.every(d=>d.thumbId)"), "alle Briefe haben ein Vorschaubild")
     pg.evaluate("S.status='alle';render()"); pg.wait_for_timeout(500)
-    check(pg.locator(".card img.th").count() == 3, "Vorschaubilder in der Liste")
-    check(pg.locator(".card.st-todo").count() == 1 and pg.locator(".card .stamp:has-text('Zu erledigen')").count() == 0, "Status als Streifen statt Abzeichen")
-    check(pg.locator(".card[data-id=d1] .tag").count() == 2, "höchstens 2 Schlagwörter je Karte")
+    check(pg.inner_text(".card[data-id=d1] .av") == "A" and pg.locator(".card .tag, .card .cat, .card .stamp, .card img").count() == 0, "ruhige Briefzeile: Buchstabe, keine Schlagwörter, Kategorie oder Frist")
     dr.calls.clear(); pg.evaluate("fillThumbs()"); pg.wait_for_timeout(800)
     check(not any("thumbnailLink" in c for c in dr.calls), "Vorschaubilder nur einmal laden")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
@@ -464,7 +461,7 @@ def test_pruefsumme(p):
     b.close()
 
 def test_bedienung(p):
-    print("Eingang-Leiste, Kategorie auf der Karte, Wischen = erledigt")
+    print("Eingang-Leiste, Kategorie auf der Karte, Wischen = Favorit")
     docs = [doc(1, status="todo", category="Steuern", folder="C_STEU"), doc(2, status="neu")]
     files = FOLDERS + [{"id": "S1", "name": "Scan 1.pdf", "parents": ["INB"], "mimeType": "application/pdf"},
                        {"id": "S2", "name": "Scan 2.pdf", "parents": ["INB"], "mimeType": "application/pdf"}]
@@ -475,34 +472,35 @@ def test_bedienung(p):
     check(pg.is_visible("#inBar") and "2 neue Scans" in pg.inner_text("#inBar"), "Eingang-Leiste zeigt 2 Scans")
     check(pg.evaluate("$('#actChips').hidden"), "keine Filter-Zeile ohne gesetzten Filter")
     check(pg.evaluate("$('#fabWrap').hidden"), "Eingang-Knopf ausgeblendet, solange die Leiste da ist")
-    pg.evaluate("S.status='neu';render()")
+    pg.evaluate("S.cat='Auto';render()")
     check(not pg.evaluate("$('#actChips').hidden"), "Filter-Zeile bei gesetztem Filter")
-    pg.evaluate("S.status='alle';S.inbox=[];render()")
+    pg.evaluate("S.cat='alle';S.inbox=[];render()")
     check(pg.evaluate("!$('#fabWrap').hidden && $('#inBar').hidden"), "ohne Scans: Knopf statt Leiste")
-    pg.evaluate("for(let k=0;k<5;k++)S.docs.push({...S.docs[0],id:'f'+k,deadline:today(),status:'todo'});render()")
-    check(pg.locator("#dueBox .due-item").count() == 3, "Bald fällig zeigt höchstens 3")
-    pg.click("[data-due=more]")
-    check(pg.locator("#dueBox .due-item").count() == 5, "weitere aufklappbar")
-    pg.evaluate("S.docs=S.docs.filter(d=>!d.id.startsWith('f'));S.dueAll=false;S.inbox=[{id:'S1'},{id:'S2'}];render()")
-    pg.click("#inBar"); pg.wait_for_timeout(600)
+    pg.evaluate("S.inbox=[{id:'S1'},{id:'S2'}];render()"); pg.click("#inBar"); pg.wait_for_timeout(600)
     check(pg.locator(".sheet-head h2", has_text="Eingang").count() == 1, "Eingang-Leiste öffnet den Eingang")
     pg.evaluate("closeSheet()")
-    check(pg.inner_text(".card[data-id=d1] .cat") == "Steuern", "Kategorie auf der Karte")
-    pg.evaluate("S.cat='Steuern';render()")
-    check(pg.locator(".card .cat").count() == 0, "keine Kategorie auf der Karte bei Kategorie-Filter")
-    pg.evaluate("S.cat='alle';render()")
+    pg.click("[data-fav=d2]"); pg.wait_for_timeout(400)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d2').fav") is True and pg.locator(".sheet").count() == 0, "Stern in der Liste markiert, ohne den Brief zu öffnen")
+    pg.wait_for_timeout(3000); pg.evaluate("syncNow()"); pg.wait_for_timeout(1500)
+    check(dr.files.get("D2", {}).get("appProperties", {}).get("fav") == "1", "Favorit steht an der Drive-Datei")
+    check("fav" not in dr.files.get("D1", {}).get("appProperties", {}), "unmarkierte Briefe bleiben ohne Feld")
+    check(pg.evaluate("metaFromDrive({},{appProperties:{fav:'1'}}).fav===true&&metaFromDrive({fav:true},{appProperties:{fav:''}}).fav===false"), "Favorit wird aus Drive gelesen")
+    pg.evaluate("setFav(S.docs.find(d=>d.id==='d2'),false)"); pg.wait_for_timeout(300)
+    pg.click("[data-qs=fav]"); pg.wait_for_timeout(200)
+    check("Noch keine Favoriten" in pg.inner_text("#list"), "Hinweis ohne Favoriten")
+    pg.click("[data-qs=alle]"); pg.wait_for_timeout(200)
     box = pg.locator(".card[data-id=d1]").bounding_box(); y = box["y"] + box["height"] / 2
     pg.mouse.move(box["x"] + 30, y); pg.mouse.down()
     for i in range(1, 11): pg.mouse.move(box["x"] + 30 + i * 25, y + 2)
     pg.mouse.up(); pg.wait_for_timeout(900)
-    check(pg.evaluate("S.docs.find(d=>d.id==='d1').status") == "erledigt", "Wischen setzt erledigt")
+    check(pg.evaluate("S.docs.find(d=>d.id==='d1').fav") is True, "Wischen markiert als Favorit")
     check(pg.locator(".sheet").count() == 0, "Wischen öffnet keinen Brief")
     check("Rückgängig" in pg.inner_text("#toast"), "Hinweis mit Rückgängig")
     pg.click("#toast .tact"); pg.wait_for_timeout(500)
-    check(pg.evaluate("S.docs.find(d=>d.id==='d1').status") == "todo", "Rückgängig stellt Status wieder her")
+    check(pg.evaluate("S.docs.find(d=>d.id==='d1').fav") is False, "Rückgängig entfernt den Favoriten")
     box = pg.locator(".card[data-id=d2]").bounding_box(); y = box["y"] + box["height"] / 2
     pg.mouse.move(box["x"] + 30, y); pg.mouse.down(); pg.mouse.move(box["x"] + 60, y); pg.mouse.up(); pg.wait_for_timeout(700)
-    check(pg.evaluate("S.docs.find(d=>d.id==='d2').status") == "neu", "kurzes Wischen ändert nichts")
+    check(pg.evaluate("S.docs.find(d=>d.id==='d2').fav") is False, "kurzes Wischen ändert nichts")
     pg.click(".card[data-id=d2]"); pg.wait_for_timeout(700)
     check(pg.locator(".sheet").count() == 1, "Antippen öffnet den Brief weiterhin")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
@@ -510,16 +508,15 @@ def test_bedienung(p):
 
 def test_expressive(p):
     print("Button Group, Split-Button, Werkzeugleiste, Formen, Fortschritt")
-    docs = [doc(1, status="todo", category="Steuern", folder="C_STEU"), doc(2, status="erledigt")]
+    docs = [doc(1, status="todo", category="Steuern", folder="C_STEU"), doc(2, fav=True)]
     dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, docs)
-    check(pg.locator("#stGroup [data-qs]").count() == 3, "Schnellfilter mit 3 Knöpfen")
-    pg.click("#stGroup [data-qs=erledigt]"); pg.wait_for_timeout(200)
-    check(pg.evaluate("S.status") == "erledigt" and pg.locator(".card").count() == 1, "Schnellfilter Erledigt")
+    check(pg.locator("#stGroup [data-qs]").count() == 2, "Schnellfilter mit 2 Knöpfen")
+    pg.click("#stGroup [data-qs=fav]"); pg.wait_for_timeout(200)
+    check(pg.evaluate("S.status") == "fav" and pg.locator(".card").count() == 1, "Schnellfilter Favoriten")
     check(pg.evaluate("$('#actChips').hidden"), "Schnellfilter zählt nicht als Filter-Zeile")
     pg.click("#stGroup [data-qs=alle]"); pg.wait_for_timeout(200)
     check(pg.locator(".card").count() == 2, "Schnellfilter Alle")
-    check(pg.locator(".card .thw").count() == 2 and pg.evaluate("[...document.querySelectorAll('.thw')].every(e=>/sh-[0-5]/.test(e.className))"), "Vorschaubild mit Form je Kategorie")
-    check(pg.evaluate("catShape('Steuern')===catShape('Steuern')"), "Form je Kategorie fest")
+    check(pg.locator(".card .av").count() == 2 and pg.evaluate("[...document.querySelectorAll('.av')].every(e=>/tone-[0-3]/.test(e.className))"), "Kreis mit Farbton je Kategorie")
     pg.click("#btnAddMenu"); pg.wait_for_timeout(300)
     check(pg.is_visible("#addMenu"), "Split-Button öffnet das Menü")
     check(pg.locator("#addMenu [data-add]").count() == 2 and pg.locator("#addMenu [data-add=cat]").count() == 0, "Menü: nur Scannen und PDF")
@@ -530,10 +527,10 @@ def test_expressive(p):
     pg.click(".card[data-id=d1]"); pg.wait_for_timeout(700)
     check(pg.locator("#viewBar [data-act=open]").count() == 1 and pg.locator("#viewBar [data-act=edit]").count() == 1, "schwebende Werkzeugleiste in der Ansicht")
     check(pg.locator("#viewBar [data-act=copytext]").count() == 0, "kein Kopieren in der Werkzeugleiste")
-    pg.click("#viewBar [data-act=done]"); pg.wait_for_timeout(600)
-    check(pg.evaluate("S.docs.find(d=>d.id==='d1').status") == "erledigt" and "Wieder offen" in pg.inner_text("#viewBar"), "Erledigt aus der Werkzeugleiste")
+    pg.click("#viewBar [data-act=fav]"); pg.wait_for_timeout(600)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d1').fav") is True and pg.get_attribute("#viewBar [data-act=fav]", "aria-pressed") == "true", "Favorit aus der Werkzeugleiste")
     pg.click("#toast .tact"); pg.wait_for_timeout(600)
-    check(pg.evaluate("S.docs.find(d=>d.id==='d1').status") == "todo" and "Erledigt" in pg.inner_text("#viewBar"), "Rückgängig in der Ansicht")
+    check(pg.evaluate("S.docs.find(d=>d.id==='d1').fav") is False and pg.get_attribute("#viewBar [data-act=fav]", "aria-pressed") == "false", "Rückgängig in der Ansicht")
     pg.click("#viewBar [data-act=edit]"); pg.wait_for_timeout(600)
     check(pg.locator("#f_sender").count() == 1, "Bearbeiten aus der Werkzeugleiste")
     pg.evaluate("setStatus('Wird gelesen … 40 %')")
@@ -586,7 +583,7 @@ def test_alle_neu_lesen(p):
     check(d1["text"].startswith("Stadtwerke") and d1["ocrSrc"] == "google", "Text ersetzt")
     check(d1["sender"] == "Absender 1" and d1["subject"] == "Betreff 1", "ausgefüllte Felder bleiben")
     check(d2["sender"] != "" and d2["letterDate"] == "2026-11-12", "leere Felder ergänzt: " + repr((d2["sender"], d2["letterDate"])))
-    check(d2["deadline"] == "2026-12-15" and d2["status"] == "todo", "Frist ergänzt, Status zu erledigen")
+    check(d2["deadline"] == "2026-12-15", "Frist ergänzt")
     check(dr.files.get("OCR_D1", {}).get("trashed") is True, "Kopien im Papierkorb")
     check("2 Briefe neu gelesen" in pg.inner_text("#toast"), "Ergebnis-Hinweis: " + pg.inner_text("#toast"))
     copies.clear(); pg.evaluate("rereadAll()"); pg.wait_for_timeout(500)
@@ -633,9 +630,7 @@ def test_vorgang(p):
     check(pg.is_visible(".vgbox summary") and not pg.is_visible(".vglist"), "Vorgang oben, zugeklappt")
     pg.click(".vgbox summary"); pg.wait_for_timeout(100)
     check(pg.locator(".vglist [data-act=vgopen]").count() == 1 and pg.locator(".vglist .vgme").count() == 1, "Ansicht zeigt den anderen Brief")
-    check(pg.evaluate("[...document.querySelectorAll('#scrim .sec')].findIndex(e=>e.querySelector('.vgbox'))") < pg.evaluate("[...document.querySelectorAll('#scrim .sec')].findIndex(e=>e.querySelector('.seg'))"), "Vorgang vor dem Status")
     pg.evaluate("closeSheet()"); pg.wait_for_timeout(200)
-    check(pg.locator(".card[data-id=d1] .vgb").count() == 1 and pg.locator(".card[data-id=d3] .vgb").count() == 0, "Karte zeigt Verknüpfung")
     # Mehrfachauswahl: d3 in den bestehenden Vorgang
     pg.evaluate("startSel('d3')"); pg.wait_for_timeout(200); pg.click("[data-sel=link]"); pg.wait_for_timeout(300)
     check(pg.locator("[data-act=pickdoc]").count() == 0, "Mehrfachauswahl: nur Vorgänge zur Auswahl")
@@ -688,12 +683,22 @@ def test_text_ordnen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+TESTS = [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]
+
 if __name__ == "__main__":
-    srv = serve()
-    with sync_playwright() as p:
-        for t in [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]:
+    if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test
+        t = globals()[sys.argv[2]]
+        with sync_playwright() as p:
             try: t(p)
             except Exception as e: check(False, t.__name__ + ": " + repr(e)[:200])
-    srv.shutdown()
-    print("\n%s: %d Fehler" % ("FEHLGESCHLAGEN" if FAILS else "ALLES OK", len(FAILS)))
-    sys.exit(1 if FAILS else 0)
+        sys.exit(1 if FAILS else 0)
+    # Tests gleichzeitig in eigenen Prozessen (sie warten meist nur)
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    srv = serve(); names = sys.argv[1:] or [t.__name__ for t in TESTS]
+    go = lambda n: subprocess.run([sys.executable, os.path.abspath(__file__), "--einzeln", n], capture_output=True, text=True)
+    with ThreadPoolExecutor(4) as ex: res = list(ex.map(go, names))
+    for r_ in res: print(r_.stdout + r_.stderr, end="")
+    srv.shutdown(); bad = sum(r_.returncode != 0 for r_ in res)
+    print("\n%s: %d Tests mit Fehlern" % ("FEHLGESCHLAGEN" if bad else "ALLES OK", bad))
+    sys.exit(1 if bad else 0)

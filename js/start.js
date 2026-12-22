@@ -13,12 +13,11 @@
   window.__stage="Liste anzeigen";S.loaded=true;render();updateChip();window.__stage="fertig";
   if(new URLSearchParams(location.search).has("share"))takeShared();
   if(AUTH?.token&&!S.settings.driveLinked){S.settings.driveLinked=true;await dbPut("meta",{key:"settings",...S.settings});updateChip()}
-  if(AUTH?.token&&S.settings.calOn&&AUTH.scope&&!AUTH.scope.includes("calendar")){glog("Kalender-Zugriff wurde nicht erlaubt");toast("Kalender-Zugriff wurde nicht erlaubt")}
   if(AUTH?.error){
     if(AUTH.silent&&/interaction_required|login_required|consent_required/.test(AUTH.error))return connectDrive(false);
     toast(AUTH.error==="access_denied"?"Anmeldung abgebrochen":"Anmeldung bei Google fehlgeschlagen ("+AUTH.error+")");
   }
-  if(AUTH?.token)toast(S.settings.calOn?"Mit Google Drive und Kalender verbunden":"Mit Google Drive verbunden");
+  if(AUTH?.token)toast("Mit Google Drive verbunden");
   if(S.settings.driveLinked&&tokenValid())syncNow();
   document.addEventListener("visibilitychange",async()=>{
     if(document.visibilityState!=="visible")return;
