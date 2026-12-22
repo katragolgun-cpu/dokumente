@@ -196,7 +196,7 @@ async function openView(id){
     .filter(([,v])=>v!==""&&v!=null);
   sheet(d.sender||"Dokument",`
     <div class="sec hero"><div class="snd">${esc(d.sender||"")}</div><div class="sbj">${esc(d.subject||"Ohne Betreff")}</div>
-      ${(d.tags||[]).length?`<details class="tagbox"><summary><h3>Schlagwörter (${d.tags.length})</h3></summary><div class="btnrow" style="gap:6px">${d.tags.map(t=>`<button type="button" class="tag" style="border:0" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div></details>`:""}</div>
+      ${(d.tags||[]).length?`<div class="btnrow" style="gap:6px">${d.tags.map(t=>`<button type="button" class="tag" style="border:0" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`:""}</div>
     ${d.vg?vgSection(d):""}
     ${d.summary?`<div class="sec"><h3>Kurzinfo</h3><div class="summary">${esc(d.summary)}</div></div>`:""}
     <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>

@@ -343,6 +343,6 @@ details summary{cursor:pointer}
 .note .nt{flex:1;min-width:0;border:0;background:none;padding:4px 0;font:inherit;font-size:15px;color:var(--on-surface);text-align:left;overflow-wrap:anywhere;cursor:pointer}
 .note .nt small{display:block;font-size:13px;color:var(--on-surface-variant)}
 .note .nx{border:0;background:none;color:var(--on-surface-variant);font-size:22px;line-height:1;width:44px;height:44px;flex:none;cursor:pointer}
-.tagbox>summary,#tagBox>summary{padding:6px 0}
-.tagbox>summary h3,#tagBox>summary h3{display:inline}
-.tagbox .btnrow,#tagBox .tagedit{margin-top:6px}
+#tagBox>summary{padding:6px 0}
+#tagBox>summary h3{display:inline}
+#tagBox .tagedit{margin-top:6px}
