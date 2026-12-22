@@ -32,19 +32,21 @@ async function checkResort(){
   const orphans=tids.filter(id=>!byDrive.has(id)&&!live().some(d=>(d.attachments||[]).some(a=>a.driveId===id)));
   const done=async()=>{try{await gfetch(`${API}/${fileId}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:`dokumente-umsortieren-erledigt-${today()}.json`})})}catch{}};
   // Korrekturen je Brief (seit v43): nur diese Felder, nur wenn sich etwas ändert
-  const FIELDS=["sender","subject","letterDate","category","tags","summary","amount","deadline","deadlineKind","ref","refLabel","note"];
+  const FIELDS=["sender","subject","letterDate","category","tags","summary","deadline","deadlineKind","ref","refLabel"];
   const same=(a,b)=>JSON.stringify(a??"")===JSON.stringify(b??"");
   const chg=new Map();for(const c of data.changes||[])if(c?.driveId)chg.set(c.driveId,{driveId:c.driveId,set:{...(chg.get(c.driveId)?.set||{}),...(c.set||{})}});
   const fixes=[...chg.values()].map(c=>{const d=byDrive.get(c.driveId);if(!d)return null;
-    const set={};for(const k of FIELDS)if(c.set&&k in c.set&&!same(d[k],c.set[k]))set[k]=k==="tags"?(c.set.tags||[]).map(String):k==="amount"?(c.set.amount==null||c.set.amount===""?null:+c.set.amount):k==="category"?String(c.set[k]||"").trim():String(c.set[k]??"");
+    const set={};for(const k of FIELDS)if(c.set&&k in c.set&&!same(d[k],c.set[k]))set[k]=k==="tags"?(c.set.tags||[]).map(String):k==="category"?String(c.set[k]||"").trim():String(c.set[k]??"");
     if(set.category==="")delete set.category;
+    // Notiz: kommt als neuer Eintrag in den Verlauf
+    const nt=String(c.set?.note||"").trim();if(nt&&!(d.notes||[]).some(n=>n.t===nt)){const l=[{d:today(),t:nt},...(d.notes||[])];if(notesFit(l))set.notes=l}
     return Object.keys(set).length?{d,set}:null}).filter(Boolean);
   // Vorgänge (seit v43): Briefe einer Gruppe bekommen eine gemeinsame Kennung
   const links=(data.links||[]).map(l=>({name:String(l.name||"").trim()||"Vorgang",docs:[...new Set(l.driveIds||[])].map(id=>byDrive.get(id)).filter(Boolean)}))
     .filter(l=>l.docs.length>1&&!(l.docs[0].vg&&l.docs.every(d=>d.vg===l.docs[0].vg&&d.vgName===l.name)));
   const miss=(data.moves||[]).length+tids.length-moves.length-trash.length-orphans.length;
   const nFix=new Map();for(const f of fixes)for(const k of Object.keys(f.set))nFix.set(k,(nFix.get(k)||0)+1);
-  const FLBL={sender:"Absender",subject:"Betreff",letterDate:"Datum",category:"Kategorie",tags:"Schlagwörter",summary:"Kurzinfo",amount:"Betrag",deadline:"Frist",deadlineKind:"Fristart",ref:"Aktenzeichen",refLabel:"Aktenzeichen-Bezeichnung",note:"Notiz"};
+  const FLBL={sender:"Absender",subject:"Betreff",letterDate:"Datum",category:"Kategorie",tags:"Schlagwörter",summary:"Kurzinfo",deadline:"Frist",deadlineKind:"Fristart",ref:"Aktenzeichen",refLabel:"Aktenzeichen-Bezeichnung",notes:"Notiz"};
   if(!moves.length&&!trash.length&&!orphans.length&&!fixes.length&&!links.length){glog("Umsortier-Liste: nichts zu tun");return done()}
   S.edit={mode:"resort",urls:[]};
   const cats=[...new Set([...moves.map(m=>m.c),...fixes.filter(f=>f.set.category).map(f=>f.set.category)])].sort((a,b)=>a.localeCompare(b,"de"));

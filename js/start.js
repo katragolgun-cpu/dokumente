@@ -7,6 +7,7 @@
   try{
     window.__stage="Einstellungen aus dem Speicher lesen";const st=await dbGet("meta","settings");if(st){const {key,...rest}=st;S.settings={...DEFAULT_SETTINGS,...rest}}
     window.__stage="Briefe aus dem Speicher lesen";S.docs=await dbAll("docs");
+    for(const d of S.docs)if(cleanDoc(d))await dbPut("docs",d);
     const del=await dbGet("meta","deleted");S.deleted=del?.items||{};
     const tq=await dbGet("meta","trash");S.trash=tq?.items||[];
   }catch(err){$("#list").innerHTML=`<div class="empty">Speicher nicht verfügbar. Bitte die App nicht im privaten Modus öffnen.</div>`;return}

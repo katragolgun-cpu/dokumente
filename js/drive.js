@@ -100,23 +100,45 @@ function hashStr(t){let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt
 /* ---- Angaben direkt an der Datei in Drive (Umbau Schritt 2): versteckte App-Felder + Kurzinfo als Beschreibung ---- */
 // Drive erlaubt je Feld höchstens 124 Bytes für Name und Wert zusammen
 function propFit(k,v){v=String(v??"");const enc=new TextEncoder();while(v&&enc.encode(k+v).length>124)v=v.slice(0,-1);return v}
+// Notizen: ein JSON-Text, auf mehrere App-Felder n0…n8 verteilt (Drive erlaubt je App 30 Felder, 19 bis 20 sind belegt).
+// Leerzeichen als „_“, damit am Rand eines Teils keins verloren geht; Schrägstrich-u-Kennung für echte „_“ versteht JSON.parse selbst
+const NOTE_SLOTS=9,NOTE_BYTES=122;
+function notesSplit(notes){
+  const enc=new TextEncoder(),out=[""];let n=0;
+  for(const ch of JSON.stringify(notes.map(x=>[x.d,x.t])).replace(/_/g,"\\u005f").replace(/ /g,"_")){const b=enc.encode(ch).length;
+    if(n+b>NOTE_BYTES){out.push("");n=0}out[out.length-1]+=ch;n+=b}
+  return out;
+}
+const notesFit=notes=>notesSplit(notes).length<=NOTE_SLOTS;
+function notesToProps(notes){
+  let l=notes;while(l.length&&!notesFit(l))l=l.slice(0,-1);// kommt nur bei Altbestand vor, die App lässt zu lange Verläufe nicht zu
+  const parts=l.length?notesSplit(l):[],p={};for(let i=0;i<NOTE_SLOTS;i++)p["n"+i]=parts[i]||null;// null entfernt das Feld in Drive
+  return p;
+}
+function notesFromProps(p){
+  let t="";for(let i=0;i<NOTE_SLOTS;i++)t+=p["n"+i]||"";if(!t)return null;
+  try{return JSON.parse(t.replace(/_/g," ")).map(([d,t])=>({d,t}))}catch{return null}
+}
 // Gegenrichtung: Angaben aus den App-Feldern einer Drive-Datei lesen
 function metaFromDrive(d,f){
   const p=f.appProperties||{},fb=[p.sender,p.subject].filter(Boolean).join(" · ");
-  Object.assign(d,{sender:p.sender||"",subject:p.subject||"",letterDate:p.date||"",ref:p.ref||"",refLabel:p.refLabel||"",amount:p.amount?+p.amount:null,
-    deadline:p.deadline||"",deadlineKind:p.dlKind||"",status:p.status||"neu",tags:p.tags?p.tags.split(", ").filter(Boolean):[],note:p.note||"",
+  Object.assign(d,{sender:p.sender||"",subject:p.subject||"",letterDate:p.date||"",ref:p.ref||"",refLabel:p.refLabel||"",
+    deadline:p.deadline||"",deadlineKind:p.dlKind||"",status:p.status||"neu",tags:p.tags?p.tags.split(", ").filter(Boolean):[],
     summary:f.description&&f.description!==fb?f.description:(d.summary||"")});
+  {const n=notesFromProps(p);if(n)d.notes=n;else if(p.note)d.notes=[{d:"",t:p.note}];else if(d.notes&&!p.n0)d.notes=[]}
   if("fav" in p)d.fav=p.fav==="1";if(p.pages)d.pages=+p.pages;if(p.cal)d.calId=p.cal;d.vg=p.vg||"";d.vgName=p.vgn||"";
   const att=(p.att||"").split(",").filter(Boolean);
   if(att.length&&!(d.attachments||[]).length)d.attachments=att.map((id,i)=>({name:`Anlage ${i+1}`,driveId:id}));
   return d;
 }
 function driveMeta(d){
-  const p={dk:d.id,v:"1",sender:d.sender,subject:d.subject,date:d.letterDate,ref:d.ref,refLabel:d.refLabel,amount:d.amount!=null?String(d.amount):"",
-    deadline:d.deadline,dlKind:d.deadlineKind,status:d.status,tags:(d.tags||[]).join(", "),note:d.note,cr:(d.createdAt||"").slice(0,10),
+  const p={dk:d.id,v:"1",sender:d.sender,subject:d.subject,date:d.letterDate,ref:d.ref,refLabel:d.refLabel,amount:"", // Betrag gibt es seit v54 nicht mehr; leeres Feld bleibt, damit nicht alle Dateien neu geschrieben werden (ebenso note)
+   
+    deadline:d.deadline,dlKind:d.deadlineKind,status:d.status,tags:(d.tags||[]).join(", "),note:"",cr:(d.createdAt||"").slice(0,10),
     att:(d.attachments||[]).map(a=>a.driveId).filter(Boolean).join(","),cal:d.calId||"",pages:d.pages?String(d.pages):"",vg:d.vg||"",vgn:d.vg?(d.vgName||""):""};
   if(d.fav!==undefined)p.fav=d.fav?"1":""; // nur bei je markierten Briefen, damit nicht alle Dateien neu geschrieben werden
   const appProperties={};for(const [k,v] of Object.entries(p))appProperties[k]=propFit(k,v);
+  if(d.notes)Object.assign(appProperties,notesToProps(d.notes));
   return {appProperties,description:String(d.summary||[d.sender,d.subject].filter(Boolean).join(" · ")).slice(0,4000)};
 }
 async function writeDriveMeta(map){
@@ -352,7 +374,6 @@ async function rereadAll(){
     const p=Letter.parseLetter(t,parseCtx()),before=JSON.stringify(d),set=(k,v)=>{if(v!=null&&v!==""&&!d[k])d[k]=v};
     set("letterDate",p.date);set("sender",p.sender);set("subject",p.subject);
     if(p.ref&&!d.ref){d.ref=p.ref.value;d.refLabel=p.ref.label}
-    if(p.amount!=null&&d.amount==null)d.amount=p.amount;
     if(p.deadline&&!d.deadline){d.deadline=p.deadline;d.deadlineKind=p.deadlineKind}
     if(!(d.tags||[]).length&&p.tags?.length)d.tags=[...p.tags];
     set("summary",p.summary);
@@ -408,7 +429,7 @@ async function syncNow(){
     const map=new Map(S.docs.map(d=>[d.id,d]));
     for(const r of remote?.docs||[]){
       const l=map.get(r.id);
-      if(!l||(r.updatedAt||"")>(l.updatedAt||"")){const m=structuredClone(r);if(l){m.fileId=l.fileId;m.thumbId=l.thumbId}map.set(r.id,m)}
+      if(!l||(r.updatedAt||"")>(l.updatedAt||"")){const m=structuredClone(r);cleanDoc(m);if(l){m.fileId=l.fileId;m.thumbId=l.thumbId}map.set(r.id,m)}
     }
     for(const [id,t] of Object.entries(S.deleted)){const d=map.get(id);if(d&&t>=(d.updatedAt||"")){map.delete(id);if(d.driveId&&!S.trash.some(x=>x.id===d.driveId))S.trash.push({kind:"file",id:d.driveId})}}
     // Was in Drive verschoben, umbenannt oder gelöscht wurde, übernehmen (Drive ist die Wahrheit)

@@ -7,7 +7,7 @@ async function startCapture(){
 }
 function knownTags(){const m=new Map();for(const d of live())for(const t of d.tags||[])m.set(fold(t),t);return [...m.values()]}
 function knownSenders(){return [...new Set(live().map(d=>d.sender).filter(Boolean))]}
-function blankDoc(){return {id:uid(),createdAt:new Date().toISOString(),updatedAt:null,letterDate:"",sender:"",subject:"",category:"",tags:[],summary:"",ref:"",refLabel:"",amount:null,deadline:"",deadlineKind:"",status:"neu",note:"",text:"",pages:0}}
+function blankDoc(){return {id:uid(),createdAt:new Date().toISOString(),updatedAt:null,letterDate:"",sender:"",subject:"",category:"",tags:[],summary:"",ref:"",refLabel:"",deadline:"",deadlineKind:"",status:"neu",text:"",pages:0}}
 async function openNew(input,opt={}){
   const d=blankDoc();if(opt.category)d.category=opt.category;
   S.edit={mode:"new",doc:d,input,urls:[],auto:true,est:false,inbox:opt.inbox||null};
@@ -40,20 +40,20 @@ function drawEditor(){
       ${field("Betreff","f_subject",d.subject,"text","full")}
       ${field("Briefdatum","f_date",d.letterDate,"date")}
       ${field("Aktenzeichen / Nummer","f_ref",d.ref,"text","","autocomplete=\"off\"")}
-      ${field("Betrag (€)","f_amount",d.amount!=null?String(d.amount).replace(".",","):"","text","",'inputmode="decimal"')}
-    </div>${E.unsure?.subject&&d.subject?`<div class="hint">Betreff nur ungefähr erkannt. Bitte prüfen.</div>`:""}${E.unsure?.sender&&d.sender?`<div class="hint">Absender nur aus der ersten Zeile erkannt. Bitte prüfen.</div>`:""}${E.unsure?.amount&&d.amount!=null?`<div class="hint">Betrag ohne klare Angabe wie „zu zahlen“ erkannt. Bitte prüfen.</div>`:""}<datalist id="dl_senders">${knownSenders().map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
+    </div>${E.unsure?.subject&&d.subject?`<div class="hint">Betreff nur ungefähr erkannt. Bitte prüfen.</div>`:""}${E.unsure?.sender&&d.sender?`<div class="hint">Absender nur aus der ersten Zeile erkannt. Bitte prüfen.</div>`:""}<datalist id="dl_senders">${knownSenders().map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
     <div class="sec"><h3>Frist</h3><div class="grid2">
       ${field("Frist bis","f_deadline",d.deadline,"date")}
       ${field("Art der Frist","f_dlkind",d.deadlineKind,"text","",'list="dl_kinds" placeholder="z. B. Zahlung"')}
     </div><datalist id="dl_kinds">${["Zahlung","Einspruch","Widerspruch","Rückmeldung","Kündigung","Termin","Frist"].map(k=>`<option value="${k}">`).join("")}</datalist>
     ${E.est&&d.deadline?`<div class="hint">Frist aus „innerhalb eines Monats“ o. ä. berechnet. Bitte prüfen.</div>`:""}</div>
-    <div class="sec"><h3>Schlagwörter</h3>
+    <div class="sec"><details id="tagBox"${E.tagsOpen?" open":""}><summary><h3>Schlagwörter (${(d.tags||[]).length})</h3></summary>
       <div class="tagedit" id="tagEdit">${(d.tags||[]).map((t,i)=>`<span class="tag">${esc(t)}<button type="button" data-act="tagdel" data-i="${i}" aria-label="${esc(t)} entfernen">×</button></span>`).join("")}<input id="tagIn" placeholder="Schlagwort hinzufügen" enterkeyhint="done" autocomplete="off"></div>
-      ${sugg.length?`<div class="sugg">${sugg.map(t=>`<button type="button" data-act="tagadd" data-t="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>`:""}</div>
+      ${sugg.length?`<div class="sugg">${sugg.map(t=>`<button type="button" data-act="tagadd" data-t="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>`:""}</details></div>
     <div class="sec"><h3>Kurzinfo</h3><textarea id="f_summary" rows="5">${esc(d.summary)}</textarea>
       <div class="btnrow"><button type="button" class="btn link" data-act="resum">Kurzinfo neu aus den Feldern bilden</button></div></div>
-    <div class="sec"><h3>Notiz</h3>
-      ${field("Notiz","f_note",d.note,"text","",'placeholder="z. B. Einspruch geschickt am …"')}</div>
+    ${E.mode==="edit"?vgSection(d,true):""}
+    ${E.mode==="new"?`<div class="sec"><h3>Notiz</h3>
+      ${field("Notiz","f_note",E.note,"text","",'placeholder="z. B. Einspruch geschickt" maxlength="300"')}</div>`:""}
     <div class="sec"><details><summary class="status">Erkannter Text${d.text?` (${d.text.length} Zeichen)`:""}</summary>
       <textarea id="f_text" class="mono" rows="10" style="margin-top:8px">${esc(d.text)}</textarea>
       <div class="btnrow" style="margin-top:6px"><button type="button" class="btn" data-act="reparse">Felder neu aus dem Text lesen</button></div></details></div>
@@ -68,9 +68,9 @@ function drawEditor(){
 function readForm(){
   const d=S.edit.doc,v=id=>$("#"+id)?.value??"";
   d.sender=v("f_sender").trim();d.subject=v("f_subject").trim();d.letterDate=v("f_date");{const c=v("f_cat");if(c!=="__new")d.category=c}
-  d.ref=v("f_ref").trim();const a=v("f_amount").trim().replace(/\s|€/g,"");d.amount=a?(+(/,/.test(a)?a.replace(/\./g,"").replace(",","."):a)||null):null;
+  d.ref=v("f_ref").trim();
   if(d.ref&&!d.refLabel)d.refLabel="Aktenzeichen";if(!d.ref)d.refLabel="";
-  d.deadline=v("f_deadline");d.deadlineKind=v("f_dlkind").trim();d.summary=v("f_summary");d.note=v("f_note").trim();
+  d.deadline=v("f_deadline");d.deadlineKind=v("f_dlkind").trim();d.summary=v("f_summary");S.edit.note=v("f_note").trim();S.edit.tagsOpen=!!$("#tagBox")?.open;
   if($("#f_text"))d.text=v("f_text");
 }
 function addTagFromInput(){
@@ -79,16 +79,15 @@ function addTagFromInput(){
 }
 function summaryFromFields(d){
   return Letter.buildSummary({sender:d.sender,subject:d.subject,date:d.letterDate,keySentence:S.edit?.key||null,deadline:d.deadline||null,deadlineKind:d.deadlineKind||"Frist",
-    deadlineEstimated:!!S.edit?.est&&!!d.deadline,amount:d.amount,amountKind:S.edit?.amountKind||null,ref:d.ref?{label:d.refLabel||"Aktenzeichen",value:d.ref}:null});
+    deadlineEstimated:!!S.edit?.est&&!!d.deadline,ref:d.ref?{label:d.refLabel||"Aktenzeichen",value:d.ref}:null});
 }
 function applyParsed(p,force){
   const d=S.edit.doc,set=(k,v)=>{if(v!=null&&v!==""&&(force||!d[k]))d[k]=v};
   set("letterDate",p.date);set("sender",p.sender);set("subject",p.subject);
   if(p.ref){if(force||!d.ref){d.ref=p.ref.value;d.refLabel=p.ref.label}}
-  if(p.amount!=null&&(force||d.amount==null))d.amount=p.amount;
   if(p.deadline&&(force||!d.deadline)){d.deadline=p.deadline;d.deadlineKind=p.deadlineKind;S.edit.est=p.deadlineEstimated}
   for(const t of p.tags||[])if(!d.tags.some(x=>fold(x)===fold(t)))d.tags.push(t);
-  S.edit.key=p.keySentence;S.edit.amountKind=p.amountKind;S.edit.unsure={subject:!!p.unsure?.subject&&d.subject===p.subject,sender:!!p.unsure?.sender&&d.sender===p.sender,amount:!!p.unsure?.amount&&d.amount===p.amount};
+  S.edit.key=p.keySentence;S.edit.unsure={subject:!!p.unsure?.subject&&d.subject===p.subject,sender:!!p.unsure?.sender&&d.sender===p.sender};
   if(force||!d.summary)d.summary=p.summary;
 }
 function parseCtx(){return {today:today(),categories:S.settings.categories,senders:knownSenders(),tags:knownTags()}}
@@ -100,7 +99,7 @@ async function runOcr(input){
   E.ocrBusy=false;
   readForm();E.doc.text=text.trim();if(input.ocrSrc)E.doc.ocrSrc=input.ocrSrc;
   const p=Letter.parseLetter(text,parseCtx());applyParsed(p,false);
-  const got=[p.sender&&"Absender",p.subject&&"Betreff",p.date&&"Datum",p.deadline&&"Frist",p.ref&&"Aktenzeichen",p.amount!=null&&"Betrag"].filter(Boolean);
+  const got=[p.sender&&"Absender",p.subject&&"Betreff",p.date&&"Datum",p.deadline&&"Frist",p.ref&&"Aktenzeichen"].filter(Boolean);
   drawEditor();
   setStatus(got.length?`Erkannt: ${got.join(", ")}. Bitte kurz prüfen.`:"Nichts sicher erkannt. Bitte Felder ausfüllen.");
   if(E.mode==="new"&&!E.vgSug){const m=refMatch(E.doc);if(m){E.vgSug=m;drawEditor();setStatus(got.length?`Erkannt: ${got.join(", ")}. Bitte kurz prüfen.`:"Nichts sicher erkannt. Bitte Felder ausfüllen.")}}
@@ -131,6 +130,9 @@ async function editorClick(e){
     case "catnew":{readForm();b.disabled=true;
       try{setStatus("Kategorie wird angelegt …");E.doc.category=await createCategory($("#ncName").value);E.newCat=false;drawEditor();setStatus(`Kategorie „${E.doc.category}“ angelegt.`)}
       catch(err){b.disabled=false;if(err.code==="auth"){setStatus("Bitte neu bei Google anmelden.",true);return}setStatus(err.code?"Ordner in Drive konnte nicht angelegt werden.":err.message,true)}return}
+    case "vglink":return linkFromEditor(E);
+    case "vgfree":return unlinkFromEditor(E);
+    case "vgren":return renameFromEditor(E);
     case "vgyes":readForm();E.vgLink=true;return drawEditor();
     case "vgno":readForm();if(E.vgLink)E.vgLink=false;else E.vgSug=null;return drawEditor();
     case "cancel":if(E.mode==="new"&&!confirm(E.inbox?"Abbrechen? Der Scan bleibt im Eingang.":"Brief verwerfen?"))return;closeSheet();return;
@@ -147,6 +149,7 @@ async function editorClick(e){
       if(E.mode==="new"&&!E.dupOk){const dup=findDuplicate(d)||(E.inbox?.md5Checksum&&live().find(x=>x.md5===E.inbox.md5Checksum));if(dup)return showDup(dup)}
       b.disabled=true;
       if(E.mode==="new"){
+        if(E.note)d.notes=[{d:today(),t:E.note}];
         d.fileId=await storeFile(E.pdf,fileName(d));
         if(E.thumb)d.thumbId=await storeFile(E.thumb,"vorschau.jpg");
         if(E.inbox){const f=E.inbox;d.driveId=f.id;d.url=f.webViewLink||`https://drive.google.com/file/d/${f.id}/view`;d.folder=S.settings.driveInboxId;d.name=f.name;
@@ -163,22 +166,50 @@ async function editorClick(e){
   }
 }
 
+/* ================= Notizen: Verlauf mit Datum, neueste oben (seit v54) ================= */
+const NOTE_FULL="Kein Platz mehr für Notizen an diesem Brief. Bitte eine alte löschen oder kürzer schreiben.";
+function notesHtml(d){
+  return `<h3>Notizen</h3><div class="notein"><input id="noteIn" aria-label="Neue Notiz" placeholder="Neue Notiz" maxlength="300" enterkeyhint="done" autocomplete="off"><button type="button" class="btn primary" data-act="noteadd">Hinzufügen</button></div>
+    ${(d.notes||[]).map((n,i)=>`<div class="note"><button type="button" class="nt" data-act="noteedit" data-i="${i}" aria-label="Notiz ändern: ${esc(n.t)}"><small>${n.d?dfmt(n.d):"Ohne Datum"}</small>${esc(n.t)}</button><button type="button" class="nx" data-act="notedel" data-i="${i}" aria-label="Notiz löschen">×</button></div>`).join("")}`;
+}
+async function saveNotes(id,notes){
+  const d=S.docs.find(x=>x.id===id);if(!d)return false;
+  if(notes.length>(d.notes||[]).length||JSON.stringify(notes).length>JSON.stringify(d.notes||[]).length)if(!notesFit(notes)){toast(NOTE_FULL);return false}
+  d.notes=notes;d.updatedAt=new Date().toISOString();await dbPut("docs",d);
+  if(S.edit?.mode==="view"&&S.edit.id===id&&$("#notes")){const t=$("#noteIn")?.value||"";$("#notes").innerHTML=notesHtml(d);$("#noteIn").value=t}
+  scheduleSync();return true;
+}
+const notesOf=id=>S.docs.find(x=>x.id===id)?.notes||[];
+async function noteAdd(id){
+  const inp=$("#noteIn"),t=inp.value.replace(/\s+/g," ").trim();if(!t)return inp.focus();
+  inp.value="";if(!await saveNotes(id,[{d:today(),t},...notesOf(id)])&&$("#noteIn"))$("#noteIn").value=t;
+}
+async function noteEdit(id,i){
+  const l=notesOf(id),n=l[i];if(!n)return;
+  const t=(prompt("Notiz ändern",n.t)||"").replace(/\s+/g," ").trim().slice(0,300);if(!t||t===n.t)return;
+  await saveNotes(id,l.map((x,k)=>k===i?{...x,t}:x));
+}
+async function noteDel(id,i){
+  const l=notesOf(id),n=l[i];if(!n)return;
+  if(await saveNotes(id,l.filter((_,k)=>k!==i)))toast("Notiz gelöscht",{label:"Rückgängig",fn:()=>{const c=[...notesOf(id)];c.splice(Math.min(i,c.length),0,n);saveNotes(id,c)}});
+}
+
 /* ================= Ansicht ================= */
 async function openView(id){
   const d=S.docs.find(x=>x.id===id);if(!d)return;
   S.edit={mode:"view",id,urls:[]};
   const u=await thumbUrl(d);if(S.edit?.id!==id)return;// inzwischen geschlossen
-  const kv=[["Briefdatum",dfmt(d.letterDate)],["Kategorie",d.category],[d.refLabel||"Aktenzeichen",d.ref],["Betrag",d.amount!=null?eur(d.amount):""],
-    ["Frist",d.deadline?`${dfmt(d.deadline)} (${esc(d.deadlineKind||"Frist")})`:""],["Seiten",d.pages||""],["Notiz",d.note],
+  const kv=[["Briefdatum",dfmt(d.letterDate)],["Kategorie",d.category],[d.refLabel||"Aktenzeichen",d.ref],
+    ["Frist",d.deadline?`${dfmt(d.deadline)} (${esc(d.deadlineKind||"Frist")})`:""],["Seiten",d.pages||""],
     ["Ablage",d.driveId?`<a href="${esc(d.url)}" target="_blank" rel="noopener">Google Drive</a> · ${esc(d.category)} / ${esc(docDate(d).slice(0,4))}`:(S.settings.driveLinked?"wird hochgeladen …":"nur auf diesem Handy")]]
     .filter(([,v])=>v!==""&&v!=null);
   sheet(d.sender||"Dokument",`
     <div class="sec hero"><div class="snd">${esc(d.sender||"")}</div><div class="sbj">${esc(d.subject||"Ohne Betreff")}</div>
-      ${(d.tags||[]).length?`<div class="btnrow" style="gap:6px">${d.tags.map(t=>`<button type="button" class="tag" style="border:0" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`:""}</div>
+      ${(d.tags||[]).length?`<details class="tagbox"><summary><h3>Schlagwörter (${d.tags.length})</h3></summary><div class="btnrow" style="gap:6px">${d.tags.map(t=>`<button type="button" class="tag" style="border:0" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div></details>`:""}</div>
     ${d.vg?vgSection(d):""}
     ${d.summary?`<div class="sec"><h3>Kurzinfo</h3><div class="summary">${esc(d.summary)}</div></div>`:""}
-    <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Betrag"||k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
-    ${d.vg?"":vgSection(d)}
+    <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
+    <div class="sec" id="notes">${notesHtml(d)}</div>
     ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a class="btn link" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
     ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument öffnen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
     ${d.text?`<div class="sec"><details><summary class="status">Erkannter Text</summary><div class="rtext">${tidyHtml(d.text,"rtx")}</div><div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="copytext">Text kopieren</button></div></details></div>`:""}
@@ -187,20 +218,20 @@ async function openView(id){
   `,BTN_X);
   // Werkzeugleiste weicht beim Herunterscrollen aus und kommt beim Hochscrollen zurück
   {const sh=$("#scrim .sheet"),bar=$("#viewBar");let y=sh.scrollTop;sh.addEventListener("scroll",()=>{const ny=sh.scrollTop;if(Math.abs(ny-y)<6)return;bar.classList.toggle("away",ny>y&&ny+sh.clientHeight<sh.scrollHeight-8);y=ny},{passive:true})}
+  $("#notes").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="noteIn"){e.preventDefault();noteAdd(d.id)}});
   $("#scrim").addEventListener("click",async e=>{
     const b=e.target.closest("[data-act]");if(!b)return;
     switch(b.dataset.act){
+      case "noteadd":return noteAdd(d.id);
+      case "noteedit":return noteEdit(d.id,+b.dataset.i);
+      case "notedel":return noteDel(d.id,+b.dataset.i);
       case "close":return closeSheet();
       case "open":return openDoc(d);
       case "share":return shareDoc(d);
       case "copytext":return copyText(tidyJoin(tidyText(d.text)));
       case "fav":return toggleFav(d.id,()=>{if(S.edit?.mode==="view"&&S.edit.id===d.id)openView(d.id)});
       case "edit":return openEdit(d);
-      case "vglink":return linkFromView(d);
       case "vgopen":return openView(b.dataset.id);
-      case "vgfree":{if(!confirm(`Brief aus dem Vorgang „${d.vgName}“ lösen?`))return;await setVg([d],"","");const rest=live().filter(x=>x.vg&&x.vg===b.dataset.vg);
-        if(rest.length===1)await setVg(rest,"","");openView(d.id);return toast("Aus dem Vorgang gelöst")}
-      case "vgren":{const n=(prompt("Name des Vorgangs",d.vgName)||"").trim();if(!n||n===d.vgName)return;await setVg(live().filter(x=>x.vg===d.vg),d.vg,n);openView(d.id);return toast("Vorgang umbenannt")}
       case "tagsearch":closeSheet();$("#q").value=b.dataset.t;$("#qClear").hidden=false;S.q=b.dataset.t;return render();
       case "del":{
         if(!confirm("Dokument löschen? Die Datei in Google Drive kommt in den Papierkorb."))return;
@@ -283,13 +314,15 @@ async function setVg(list,id,name){const now=new Date().toISOString();for(const 
 function refMatch(d){const k=fold(d.ref||"").replace(/[^a-z0-9]/g,"");if(k.length<4)return null;
   return live().filter(x=>x.id!==d.id&&fold(x.ref||"").replace(/[^a-z0-9]/g,"")===k).sort((a,b)=>docDate(b).localeCompare(docDate(a)))[0]||null}
 const vgLine=x=>esc([dfmt(x.letterDate),x.sender,x.subject].filter(Boolean).join(" · "));
-function vgSection(d){
-  if(!d.vg)return `<div class="sec"><div class="btnrow"><button type="button" class="btn" data-act="vglink">Mit anderem Brief verknüpfen</button></div></div>`;
+// Ansicht zeigt nur, was verknüpft ist; ändern geht im Formular (edit, seit v54)
+function vgSection(d,edit){
+  if(!d.vg)return edit?`<div class="sec"><h3>Vorgang</h3><div class="btnrow"><button type="button" class="btn" data-act="vglink">Mit anderem Brief verknüpfen</button></div></div>`:"";
   const all=live().filter(x=>x.vg===d.vg).sort((a,b)=>docDate(a).localeCompare(docDate(b)));
+  if(edit)return `<div class="sec"><h3>Vorgang</h3><div>${esc(d.vgName||"Vorgang")} <span class="status">(${all.length} Briefe)</span></div>
+    <div class="btnrow"><button type="button" class="btn" data-act="vglink">Brief hinzufügen</button><button type="button" class="btn link" data-act="vgren">Umbenennen</button><button type="button" class="btn link" data-act="vgfree">Lösen</button></div></div>`;
   return `<div class="sec"><details class="vgbox"><summary>${ICON_LINK}<span class="vgt">${esc(d.vgName||"Vorgang")}</span><span class="c">${all.length} Briefe</span></summary><div class="optlist vglist">${all.map(x=>x.id===d.id
       ?`<div class="vgme">${vgLine(x)}<small>dieser Brief</small></div>`
-      :`<button type="button" class="btn catbtn" data-act="vgopen" data-id="${x.id}">${vgLine(x)}</button>`).join("")}</div>
-    <div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="vglink">Brief hinzufügen</button><button type="button" class="btn link" data-act="vgren">Umbenennen</button><button type="button" class="btn link" data-act="vgfree" data-vg="${esc(d.vg)}">Lösen</button></div></details></div>`;
+      :`<button type="button" class="btn catbtn" data-act="vgopen" data-id="${x.id}">${vgLine(x)}</button>`).join("")}</div></details></div>`;
 }
 // Auswahl: bestehender Vorgang, anderer Brief (Suche) oder neuer Vorgang
 function chooseVorgang(title,{exclude,letters,defName},onPick){
@@ -306,17 +339,34 @@ function chooseVorgang(title,{exclude,letters,defName},onPick){
     `<button type="button" class="btn" data-act="close">Abbrechen</button>`);
   draw("");$("#vgQ").addEventListener("input",e=>draw(e.target.value));
   $("#scrim").addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
-    if(b.dataset.act==="close"){closeSheet();if(back?.mode==="view")openView(back.id);return}
+    if(b.dataset.act==="close"){closeSheet();if(back?.mode==="edit")backToEditor(back);return}
     if(b.dataset.act==="pickvg"){const v=vgs.find(x=>x.id===b.dataset.id);return onPick({id:v.id,name:v.name})}
     if(b.dataset.act==="pickdoc"){const o=S.docs.find(x=>x.id===b.dataset.id);return onPick(o.vg?{id:o.vg,name:o.vgName}:{id:uid(),name:vgDefName(o),with:o})}
     if(b.dataset.act==="newvg"){const n=$("#vgName").value.trim();if(!n)return $("#vgName").focus();return onPick({id:uid(),name:n})}});
 }
-function linkFromView(d){
+// Vorgang im Formular ändern: gilt sofort (betrifft mehrere Briefe), übrige Eingaben im Formular bleiben stehen
+function backToEditor(E,msg){
+  const o=S.docs.find(x=>x.id===E.doc.id);if(o){E.doc.vg=o.vg||"";E.doc.vgName=o.vgName||""}
+  S.edit=E;drawEditor();if(msg)toast(msg);
+}
+function linkFromEditor(E){
+  readForm();const d=S.docs.find(x=>x.id===E.doc.id);if(!d)return;
   chooseVorgang("Verknüpfen",{exclude:new Set(live().filter(x=>x.id===d.id||(d.vg&&x.vg===d.vg)).map(x=>x.id)),letters:true,defName:vgDefName(d)},async v=>{
     // Hat der Brief schon einen Vorgang, kommen alle Briefe dieses Vorgangs mit
     const list=[...(d.vg?live().filter(x=>x.vg===d.vg):[d]),...(v.with?[v.with]:[])];
     const name=d.vg&&v.with?d.vgName:v.name,id=d.vg&&v.with?d.vg:v.id;
-    await setVg(list,id,name);closeSheet();openView(d.id);toast(`Verknüpft: „${name}“`)});
+    await setVg(list,id,name);backToEditor(E,`Verknüpft: „${name}“`)});
+}
+async function unlinkFromEditor(E){
+  const d=S.docs.find(x=>x.id===E.doc.id);if(!d?.vg||!confirm(`Brief aus dem Vorgang „${d.vgName}“ lösen?`))return;
+  readForm();const vg=d.vg;await setVg([d],"","");
+  const rest=live().filter(x=>x.vg===vg);if(rest.length===1)await setVg(rest,"","");
+  backToEditor(E,"Aus dem Vorgang gelöst");
+}
+async function renameFromEditor(E){
+  const d=S.docs.find(x=>x.id===E.doc.id);if(!d?.vg)return;
+  const n=(prompt("Name des Vorgangs",d.vgName)||"").trim();if(!n||n===d.vgName)return;
+  readForm();await setVg(live().filter(x=>x.vg===d.vg),d.vg,n);backToEditor(E,"Vorgang umbenannt");
 }
 function bulkLink(){
   const list=selDocs();if(!list.length)return;

@@ -91,7 +91,7 @@ async function restoreBackup(file){
   try{const d=JSON.parse(await file.text());if(d.app!=="dokumente"||!Array.isArray(d.docs))throw new Error("Keine Sicherung dieser App.");
     if(!confirm(`${d.docs.length} Dokumente aus der Sicherung übernehmen? Neuere Angaben auf dem Handy bleiben erhalten.`))return;
     const map=new Map(S.docs.map(x=>[x.id,x]));
-    for(const r of d.docs){const l=map.get(r.id);if(!l||(r.updatedAt||"")>(l.updatedAt||"")){const m={...r};if(l){m.fileId=l.fileId;m.thumbId=l.thumbId}map.set(r.id,m);await dbPut("docs",m)}}
+    for(const r of d.docs){const l=map.get(r.id);if(!l||(r.updatedAt||"")>(l.updatedAt||"")){const m={...r};cleanDoc(m);if(l){m.fileId=l.fileId;m.thumbId=l.thumbId}map.set(r.id,m);await dbPut("docs",m)}}
     S.docs=[...map.values()];if(d.settings?.categories)S.settings.categories=d.settings.categories;await saveSettings();
     closeSheet();render();toast(`${d.docs.length} Dokumente eingespielt`);scheduleSync();
   }catch(err){setStatus("Einspielen fehlgeschlagen: "+(err?.message||err),true)}

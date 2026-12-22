@@ -267,7 +267,7 @@ def test_korrekturliste(p):
     pg.click("[data-act=run]"); pg.wait_for_timeout(4000)
     d1 = pg.evaluate("S.docs.find(d=>d.id==='d1')")
     check(d1["tags"] == ["Rechnung", "Vodafone"] and d1["sender"] == "Neuer Absender" and d1["summary"] == "Neue Kurzinfo", "Felder übernommen")
-    check(d1["amount"] is None and d1["deadline"] == "" and d1["deadlineKind"] == "", "Betrag und Frist geleert")
+    check("amount" not in d1 and d1["deadline"] == "" and d1["deadlineKind"] == "", "Betrag und Frist geleert")
     check(dr.files["D1"]["parents"] == ["C_STEU24"] and "Neuer_Absender" in dr.files["D1"]["name"], "Datei verschoben und umbenannt")
     a = dr.files["D1"].get("appProperties", {})
     check(a.get("tags") == "Rechnung, Vodafone" and dr.files["D1"].get("description") == "Neue Kurzinfo", "Angaben in Drive geschrieben")
@@ -302,7 +302,7 @@ def test_auswertung_streng(p):
     check(r2["unsure"]["sender"] and r2["unsure"]["amount"], "unsichere Felder markiert")
     check(r2["summary"].startswith("Kurze Notiz ohne Absender") or r2["summary"] == "", "ohne guten Satz: Betreff – Absender: " + r2["summary"])
     pg.evaluate("t=>{openNew({});applyParsed(Letter.parseLetter(t,parseCtx()),true);drawEditor()}", "Kurze Notiz ohne Absender\nSumme 12,00 €\n"); pg.wait_for_timeout(400)
-    check(pg.locator("text=Bitte prüfen").count() >= 2, "Formular zeigt „Bitte prüfen“ bei Absender und Betrag")
+    check(pg.locator("text=Bitte prüfen").count() >= 1 and pg.locator("#f_amount").count() == 0, "Formular zeigt „Bitte prüfen“ beim Absender, kein Feld Betrag")
     # Betreff (v47)
     P = "t=>Letter.parseLetter(t,{today:'2026-11-12',categories:[],senders:[],tags:[]})"
     r3 = pg.evaluate(P, "Musterverwaltung GmbH\nwww.muster.de/rechnung Max Beispiel 12345 Musterstadt\nBetriebskostenabrechnung 2025\nSehr geehrter Herr Beispiel,\nanbei die Abrechnung.\n")
@@ -643,6 +643,47 @@ def test_teilen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_notizen(p):
+    print("Notizen-Verlauf, Schlagwörter aufklappbar, Betrag entfernt")
+    docs = [doc(1, note="Alte_Notiz", amount=12.5, tags=["Steuer", "Bescheid"]), doc(2, amount=None, note="")]
+    files = FOLDERS + [{"id": x["driveId"], "name": x["name"], "parents": ["C_AUTO24"], "appProperties": {"v": "1", "dk": x["id"], "note": x["note"], "amount": "12.5" if x["amount"] else ""}} for x in docs]
+    dr = FakeDrive(files); b, pg, errs = run(p, dr, docs); pg.wait_for_timeout(1000)
+    N = "S.docs.find(d=>d.id==='d1').notes"; t0 = pg.evaluate("today()")
+    a = dr.files["D1"]["appProperties"]
+    check(pg.evaluate(N) == [{"d": "", "t": "Alte_Notiz"}] and a["note"] == "", "alte Notiz ist erster Eintrag")
+    check(a["amount"] == "" and not pg.evaluate("S.docs.some(d=>'amount' in d)"), "Betrag aus App und Drive entfernt")
+    pg.evaluate("openView('d1')"); pg.wait_for_timeout(700)
+    check("12,50" not in pg.inner_text("#scrim"), "kein Betrag in der Ansicht")
+    check(pg.inner_text(".tagbox summary").endswith("Schlagwörter (2)") and not pg.is_visible("[data-act=tagsearch]"), "Schlagwörter zugeklappt mit Anzahl")
+    pg.click(".tagbox summary"); check(pg.is_visible("[data-act=tagsearch]"), "Schlagwörter aufgeklappt")
+    pg.fill("#noteIn", "Einspruch geschickt, warte auf Antwort"); pg.press("#noteIn", "Enter"); pg.wait_for_timeout(200)
+    pg.fill("#noteIn", "Größe geprüft „ok“ \\ 100 % _x_"); pg.click("[data-act=noteadd]"); pg.wait_for_timeout(300)
+    n = pg.evaluate(N)
+    check(len(n) == 3 and n[0]["d"] == t0 and "Größe" in n[0]["t"] and n[2]["t"] == "Alte_Notiz", "neueste oben, mit Datum")
+    pg.wait_for_timeout(3000); a = dr.files["D1"]["appProperties"]
+    check(all(len((k + (v or "")).encode()) <= 124 for k, v in a.items()) and len(a) <= 30, "Drive-Grenzen eingehalten (%d Felder)" % len(a))
+    check(not any(v and v != v.strip() for k, v in a.items() if re.fullmatch(r"n\d", k)), "keine Leerzeichen am Rand der Teile")
+    check(pg.evaluate("p=>notesFromProps(p)", a) == n, "Verlauf aus Drive wieder lesbar")
+    pg.once("dialog", lambda d: d.accept("Neu gefasst")); pg.click("[data-act=noteedit][data-i='1']"); pg.wait_for_timeout(300)
+    check(pg.evaluate(N)[1] == {"d": t0, "t": "Neu gefasst"}, "Eintrag geändert, Datum bleibt")
+    pg.click("[data-act=notedel][data-i='1']"); pg.wait_for_timeout(200); check(len(pg.evaluate(N)) == 2, "Eintrag gelöscht")
+    pg.click("#toast button"); pg.wait_for_timeout(200); check(pg.evaluate(N)[1]["t"] == "Neu gefasst", "Rückgängig")
+    pg.evaluate("(async()=>{for(let i=0;i<30;i++){$('#noteIn').value='Ein kurzer Satz zur Probe '+i;await noteAdd('d1')}})()"); pg.wait_for_timeout(1500)
+    k = pg.evaluate(N); print("       Einträge bis voll:", len(k))
+    check(12 < len(k) < 33 and "Kein Platz" in pg.inner_text("#toast") and pg.input_value("#noteIn") != "", "voll: Hinweis, Eingabe bleibt, nichts geht verloren")
+    pg.wait_for_timeout(2500); check(pg.evaluate("p=>notesFromProps(p)", dr.files["D1"]["appProperties"]) == k, "voller Verlauf komplett in Drive")
+    # App neu eingerichtet: Verlauf kommt aus Drive zurück
+    pg.evaluate("(async()=>{await dbDel('docs','d1');const s=await dbGet('meta','settings');delete s.lastFull;await dbPut('meta',s)})()"); pg.reload(); pg.wait_for_timeout(3500)
+    check(pg.evaluate("S.docs.find(d=>d.id==='d1')?.notes") == k, "Verlauf aus Drive wiederhergestellt")
+    pg.evaluate("closeSheet();$('#q').value='probe 3';S.q='probe 3';render()"); pg.wait_for_timeout(200); check(pg.locator("#list .card[data-id=d1]").count() == 1 and pg.locator("#list .card").count() == 1, "Suche findet Notizen")
+    pg.evaluate("openEdit(S.docs.find(d=>d.id==='d1'))"); pg.wait_for_timeout(500)
+    check(pg.locator("#f_note").count() == 0 and not pg.is_visible("#tagIn"), "Formular: keine Notiz, Schlagwörter zu")
+    pg.click("#tagBox summary"); pg.fill("#tagIn", "Neu"); pg.press("#tagIn", "Enter"); pg.wait_for_timeout(200)
+    check(pg.is_visible("#tagIn") and "Neu" in pg.inner_text("#tagEdit"), "bleibt beim Hinzufügen offen")
+    pg.locator("#tagBox").scroll_into_view_if_needed()
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_vorgang(p):
     print("Vorgänge: Briefe verknüpfen")
     docs = [doc(1, ref="AZ-4711-23", status="todo"), doc(2), doc(3), doc(4)]
@@ -653,14 +694,21 @@ def test_vorgang(p):
         if m == "GET" and "/files/OCR1/export" in u: route.fulfill(body=text.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"}); return True
     dr = FakeDrive(FOLDERS + [scan], extra); b, pg, errs = run(p, dr, docs)
     pg.evaluate("window.confirm=()=>true;S.group='keine';render()"); pg.wait_for_timeout(500)
-    # Brief-Ansicht: mit anderem Brief verknüpfen
+    # Verknüpfen nur im Formular, andere Eingaben bleiben stehen
     pg.click(".card[data-id=d1]"); pg.wait_for_timeout(600)
+    check(pg.locator("[data-act=vglink]").count() == 0, "Ansicht ohne Knopf zum Verknüpfen")
+    pg.click("#viewBar [data-act=edit]"); pg.wait_for_timeout(300); pg.fill("#f_subject", "Geändert")
     pg.click("[data-act=vglink]"); pg.wait_for_timeout(300)
     pg.fill("#vgQ", "Absender 2"); pg.wait_for_timeout(200)
     check(pg.locator("[data-act=pickdoc][data-id=d2]").count() == 1 and pg.locator("[data-act=pickdoc][data-id=d1]").count() == 0, "Suche findet den Brief, nicht sich selbst")
     pg.click("[data-act=pickdoc][data-id=d2]"); pg.wait_for_timeout(500)
     vg = pg.evaluate("[S.docs.find(d=>d.id==='d1').vg,S.docs.find(d=>d.id==='d2').vg,S.docs.find(d=>d.id==='d1').vgName]")
     check(vg[0] and vg[0] == vg[1] and vg[2] == "Absender 2 Betreff 2", "beide im selben Vorgang: " + repr(vg))
+    check(pg.input_value("#f_subject") == "Geändert" and pg.locator("[data-act=vgfree]").count() == 1, "zurück im Formular, Eingabe erhalten")
+    pg.click("[data-act=save]"); pg.wait_for_timeout(500)
+    check(pg.evaluate("(d=>d.subject==='Geändert'&&d.vg)(S.docs.find(d=>d.id==='d1'))") == vg[0], "Speichern behält die Verknüpfung")
+    pg.evaluate("openView('d1')"); pg.wait_for_timeout(600)
+    check(pg.locator("[data-act=vglink],[data-act=vgfree],[data-act=vgren]").count() == 0, "Ansicht: Vorgang nur zum Ansehen")
     check(pg.is_visible(".vgbox summary") and not pg.is_visible(".vglist"), "Vorgang oben, zugeklappt")
     pg.click(".vgbox summary"); pg.wait_for_timeout(100)
     check(pg.locator(".vglist [data-act=vgopen]").count() == 1 and pg.locator(".vglist .vgme").count() == 1, "Ansicht zeigt den anderen Brief")
@@ -682,7 +730,7 @@ def test_vorgang(p):
     ap = dr.files["D2"].get("appProperties", {})
     check(ap.get("vg") == vg[0] and ap.get("vgn") == "Absender 2 Betreff 2", "Vorgang als App-Feld in Drive")
     # Lösen
-    pg.click(".card[data-id=d3]"); pg.wait_for_timeout(600); pg.click(".vgbox summary"); pg.click("[data-act=vgfree]"); pg.wait_for_timeout(400)
+    pg.click(".card[data-id=d3]"); pg.wait_for_timeout(600); pg.click("#viewBar [data-act=edit]"); pg.wait_for_timeout(300); pg.click("[data-act=vgfree]"); pg.wait_for_timeout(400)
     check(pg.evaluate("S.docs.find(d=>d.id==='d3').vg") == "", "Brief gelöst")
     pg.evaluate("closeSheet()")
     # Vorschlag beim Verarbeiten: gleiches Aktenzeichen
@@ -717,7 +765,7 @@ def test_text_ordnen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang, test_teilen]
+TESTS = [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang, test_teilen, test_notizen]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

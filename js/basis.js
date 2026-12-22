@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v53";
+const APP_VERSION="v54";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -61,8 +61,15 @@ const catNames=()=>S.settings.categories.map(c=>c.name);
 const docDate=d=>d.letterDate||(d.createdAt||"").slice(0,10)||today();
 const live=()=>S.docs.filter(d=>!S.deleted[d.id]);
 
+// Seit v54: kein Betrag mehr; die einzelne Notiz wird zum ersten Eintrag im Verlauf (Datum unbekannt). true = geändert
+function cleanDoc(d){
+  let c=false;if("amount" in d){c=d.amount!=null;delete d.amount}
+  if("note" in d){if(d.note){d.notes=[...(d.notes||[]),{d:"",t:d.note}];c=true}delete d.note}
+  return c;
+}
+
 /* ================= Suche (Volltext) ================= */
-function hay(d){return fold([d.sender,d.subject,d.category,d.vgName,(d.tags||[]).join(" "),d.summary,d.refLabel,d.ref,d.note,dfmt(d.letterDate),d.letterDate,d.deadline&&dfmt(d.deadline),d.amount!=null?String(d.amount).replace(".",","):"",d.text].join(" \n "))}
+function hay(d){return fold([d.sender,d.subject,d.category,d.vgName,(d.tags||[]).join(" "),d.summary,d.refLabel,d.ref,(d.notes||[]).map(n=>n.t).join(" "),dfmt(d.letterDate),d.letterDate,d.deadline&&dfmt(d.deadline),d.text].join(" \n "))}
 function matchQ(d,q){
   const words=fold(q).split(/\s+/).filter(Boolean);if(!words.length)return true;
   const h=hay(d),hc=h.replace(/[^a-z0-9]/g,"");

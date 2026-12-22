@@ -27,6 +27,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe fotografieren, auf 
 - Google-Anmeldung per OAuth-Token-Flow im Browser (`GOOGLE_CLIENT_ID` in `index.html`, Cloud-Projekt 592336920931). Voller Drive-Zugriff (`drive`, seit v14 für Eingang und Kategorie-Ordner). Der einmalige Import aus Drive und Gmail ist seit v28 entfernt. Bewusst kein Anmeldefenster (Google Identity Services): der stille Neu-Login im Hintergrund braucht die Weiterleitung. Umsortieren per Liste `dokumente-umsortieren.json` (siehe Konzept Punkt 14).
 
 - Seit v50 kein Status, kein „Bald fällig“, kein Kalender mehr (Entscheidung Olgun). Felder `status`, `cal` bleiben unberührt an den Dateien; die Frist ist nur noch eine Angabe im Brief.
+- Seit v54 kein Betrag mehr in der App (Entscheidung Olgun; `parser.js` erkennt ihn noch, wird ignoriert). Notizen sind ein Verlauf `d.notes=[{d,t}]`, neueste oben, in Drive als JSON auf die App-Felder `n0`…`n8` verteilt (höchstens 30 Felder je App und Datei, 124 Bytes je Feld; `notesFit` prüft vor dem Speichern). Alte Angaben räumt `cleanDoc()` auf. Vorgänge werden nur im Formular geändert, die Ansicht zeigt sie nur.
 
 ## Regeln für Änderungen
 - Bei jeder Änderung an App-Dateien `VERSION` in `sw.js` und `APP_VERSION` in `js/basis.js` gleich um eins erhöhen (z. B. `v12` -> `v13`). Sonst bekommt das Handy das Update nicht. `APP_VERSION` steht unten in den Einstellungen; ein Test prüft, dass beide gleich sind.
