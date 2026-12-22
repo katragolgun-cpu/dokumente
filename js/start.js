@@ -2,6 +2,7 @@
 "use strict";
 /* ================= Start ================= */
 (async()=>{
+  try{if(history.state)history.replaceState(null,"")}catch{}
   window.__startRan=true;window.__stage="Anzeige vorbereiten";
   render();
   try{
@@ -20,7 +21,7 @@
   }
   if(AUTH?.token)toast("Mit Google Drive verbunden");
   // Teilen fortsetzen, das wegen abgelaufener Anmeldung unterbrochen wurde
-  {const id=takePendingShare(),d=id&&AUTH?.token&&live().find(x=>x.id===id);if(d)openView(id).then(()=>shareDoc(d,true))}
+  {const t=takePendingShare(),d=t&&AUTH?.token&&live().find(x=>x.id===t.id);if(d)openView(d.id).then(()=>t.view||shareDoc(d,true))}
   if(S.settings.driveLinked&&tokenValid())syncNow();
   document.addEventListener("visibilitychange",async()=>{
     if(document.visibilityState!=="visible")return;

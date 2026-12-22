@@ -16,41 +16,43 @@ async function openNew(input,opt={}){
   drawEditor();
   if(S.edit?.doc===d)runOcr(input);
 }
-function openEdit(d){S.edit={mode:"edit",doc:structuredClone(d),urls:[],auto:false};drawEditor()}
+// back: nach Speichern oder Abbrechen zurück zum geöffneten Brief
+function openEdit(d,back){S.edit={mode:"edit",doc:structuredClone(d),urls:[],auto:false,back:!!back};drawEditor()}
 function drawEditor(){
   const E=S.edit,d=E.doc;
   const cats=catNames();if(d.category&&!cats.includes(d.category))cats.push(d.category);
   const sugg=knownTags().filter(t=>!(d.tags||[]).some(x=>fold(x)===fold(t))).slice(0,12);
   sheet(E.mode==="new"?"Neuer Brief":"Bearbeiten",`
-    <div id="edStatus" class="status" style="margin-top:10px"></div>
-    ${E.thumbUrl?`<div class="sec"><button type="button" class="zoomable" data-act="zoom" aria-label="Brief groß anzeigen"><img class="thumb" src="${E.thumbUrl}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${E.mode!=="new"&&d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:E.mode==="new"&&(E.pdf||E.input?.images?.length)?`<div class="sec"><button type="button" class="btn" data-act="zoom">Brief ansehen</button></div>`:""}
+    ${E.thumbUrl||E.mode==="edit"?`<div class="estrip"><button type="button" data-act="zoom" aria-label="${E.mode==="edit"&&d.driveId?"In Drive öffnen":"Brief groß anzeigen"}"><span class="pg">${E.thumbUrl?`<img src="${E.thumbUrl}" alt="Erste Seite">`:pageImg(d)}</span></button></div>`:E.pdf||E.input?.images?.length?`<div class="estrip"><button type="button" class="btn" data-act="zoom">Brief ansehen</button></div>`:""}
+    <div id="edStatus" class="status" style="margin-top:12px"></div>
     ${E.vgSug?`<div class="sec vgsug"><div><b>Gleiches Aktenzeichen</b> wie ${esc([E.vgSug.sender,dfmt(E.vgSug.letterDate)].filter(Boolean).join(", "))}${E.vgSug.vg?` (Vorgang „${esc(E.vgSug.vgName)}“)`:""}.</div>
       ${E.vgLink?`<div class="btnrow"><span class="status">Wird beim Speichern verknüpft.</span><button type="button" class="btn link" data-act="vgno">Doch nicht</button></div>`
         :`<div class="btnrow"><button type="button" class="btn primary" data-act="vgyes">Verknüpfen</button><button type="button" class="btn link" data-act="vgno">Nein</button></div>`}</div>`:""}
-    <div class="sec"><h3>Kategorie</h3>
+    <div class="sec">
       <label class="f${d.category?"":" need"}">Art des Briefes<select id="f_cat">${d.category?"":`<option value="" selected>Bitte wählen</option>`}${cats.map(c=>`<option ${c===d.category?"selected":""}>${esc(c)}</option>`).join("")}<option value="__new">+ Neue Kategorie …</option></select></label>
       ${E.newCat?`<div class="newcat" style="margin-top:8px"><label class="f">Name<input id="ncName" placeholder="z. B. Kindergeld" autocomplete="off" enterkeyhint="done"></label><button type="button" class="btn primary" data-act="catnew">Anlegen</button></div>
       <div class="status">Wird als Ordner in „Dokumente“ in Google Drive angelegt.</div>`:""}</div>
-    <div class="sec"><h3>Brief</h3><div class="grid2">
+    <div class="sec"><div class="grid2">
       ${field("Absender","f_sender",d.sender,"text","full",'list="dl_senders" autocomplete="off"')}
       ${field("Betreff","f_subject",d.subject,"text","full")}
       ${field("Briefdatum","f_date",d.letterDate,"date")}
       ${field("Aktenzeichen / Nummer","f_ref",d.ref,"text","","autocomplete=\"off\"")}
     </div>${E.unsure?.subject&&d.subject?`<div class="hint">Betreff nur ungefähr erkannt. Bitte prüfen.</div>`:""}${E.unsure?.sender&&d.sender?`<div class="hint">Absender nur aus der ersten Zeile erkannt. Bitte prüfen.</div>`:""}<datalist id="dl_senders">${knownSenders().map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
-    <div class="sec"><h3>Frist</h3><div class="grid2">
+    <div class="sec"><div class="grid2">
       ${field("Frist bis","f_deadline",d.deadline,"date")}
       ${field("Art der Frist","f_dlkind",d.deadlineKind,"text","",'list="dl_kinds" placeholder="z. B. Zahlung"')}
     </div><datalist id="dl_kinds">${["Zahlung","Einspruch","Widerspruch","Rückmeldung","Kündigung","Termin","Frist"].map(k=>`<option value="${k}">`).join("")}</datalist>
     ${E.est&&d.deadline?`<div class="hint">Frist aus „innerhalb eines Monats“ o. ä. berechnet. Bitte prüfen.</div>`:""}</div>
-    <div class="sec"><details id="tagBox"${E.tagsOpen?" open":""}><summary><h3>Schlagwörter (${(d.tags||[]).length})</h3></summary>
+    <div class="sec"><details id="tagBox"${E.tagsOpen?" open":""}><summary><h3>Schlagwörter</h3><span class="c">${(d.tags||[]).length}</span>${ICON_CHEV}</summary>
       <div class="tagedit" id="tagEdit">${(d.tags||[]).map((t,i)=>`<span class="tag">${esc(t)}<button type="button" data-act="tagdel" data-i="${i}" aria-label="${esc(t)} entfernen">×</button></span>`).join("")}<input id="tagIn" placeholder="Schlagwort hinzufügen" enterkeyhint="done" autocomplete="off"></div>
       ${sugg.length?`<div class="sugg">${sugg.map(t=>`<button type="button" data-act="tagadd" data-t="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>`:""}</details></div>
-    <div class="sec"><h3>Kurzinfo</h3><textarea id="f_summary" rows="5">${esc(d.summary)}</textarea>
-      <div class="btnrow"><button type="button" class="btn link" data-act="resum">Kurzinfo neu aus den Feldern bilden</button></div></div>
+    <div class="sec"><details id="sumBox"${(E.sumOpen??E.mode==="new")?" open":""}><summary><h3>Kurzinfo</h3>${ICON_CHEV}</summary><textarea id="f_summary" aria-label="Kurzinfo" rows="5">${esc(d.summary)}</textarea>
+      <div class="btnrow"><button type="button" class="btn link" data-act="resum">Kurzinfo neu aus den Feldern bilden</button></div></details></div>
     ${E.mode==="edit"?vgSection(d,true):""}
     ${E.mode==="new"?`<div class="sec"><h3>Notiz</h3>
       ${field("Notiz","f_note",E.note,"text","",'placeholder="z. B. Einspruch geschickt" maxlength="300"')}</div>`:""}
-  `,`<button type="button" class="btn" data-act="cancel">Abbrechen</button><button type="button" class="btn primary" data-act="save">Speichern</button>`);
+  `,`<button type="button" class="btn primary" data-act="save">Speichern</button>`,{full:true,left:`<button type="button" class="iconbtn" data-act="cancel" aria-label="Abbrechen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`});
+  loadThumbs($("#scrim"));
   $("#scrim").addEventListener("click",editorClick);
   $("#f_cat").addEventListener("change",e=>{readForm();E.newCat=e.target.value==="__new";drawEditor();if(E.newCat)$("#ncName")?.focus()});
   $("#ncName")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("[data-act=catnew]").click()}});
@@ -63,7 +65,7 @@ function readForm(){
   d.sender=v("f_sender").trim();d.subject=v("f_subject").trim();d.letterDate=v("f_date");{const c=v("f_cat");if(c!=="__new")d.category=c}
   d.ref=v("f_ref").trim();
   if(d.ref&&!d.refLabel)d.refLabel="Aktenzeichen";if(!d.ref)d.refLabel="";
-  d.deadline=v("f_deadline");d.deadlineKind=v("f_dlkind").trim();d.summary=v("f_summary");S.edit.note=v("f_note").trim();S.edit.tagsOpen=!!$("#tagBox")?.open;
+  d.deadline=v("f_deadline");d.deadlineKind=v("f_dlkind").trim();d.summary=v("f_summary");S.edit.note=v("f_note").trim();S.edit.tagsOpen=!!$("#tagBox")?.open;if($("#sumBox"))S.edit.sumOpen=$("#sumBox").open;
 }
 function addTagFromInput(){
   const inp=$("#tagIn");if(!inp)return;const t=inp.value.replace(/,/g," ").trim();if(!t)return;
@@ -127,7 +129,7 @@ async function editorClick(e){
     case "vgren":return renameFromEditor(E);
     case "vgyes":readForm();E.vgLink=true;return drawEditor();
     case "vgno":readForm();if(E.vgLink)E.vgLink=false;else E.vgSug=null;return drawEditor();
-    case "cancel":if(E.mode==="new"&&!confirm(E.inbox?"Abbrechen? Der Scan bleibt im Eingang.":"Brief verwerfen?"))return;closeSheet();return;
+    case "cancel":if(E.mode==="new"&&!confirm(E.inbox?"Abbrechen? Der Scan bleibt im Eingang.":"Brief verwerfen?"))return;closeSheet();if(E.back)openView(E.doc.id);return;
     case "tagdel":readForm();E.doc.tags.splice(+b.dataset.i,1);return drawEditor();
     case "tagadd":readForm();E.doc.tags.push(b.dataset.t);return drawEditor();
     case "resum":readForm();E.doc.summary=summaryFromFields(E.doc);return drawEditor();
@@ -151,7 +153,7 @@ async function editorClick(e){
         if(!o.vg){o.vg=v.id;o.vgName=v.name;o.updatedAt=d.updatedAt;await dbPut("docs",o)}d.vg=v.id;d.vgName=v.name}}
       await dbPut("docs",d);
       const i=S.docs.findIndex(x=>x.id===d.id);if(i>=0)S.docs[i]=d;else S.docs.push(d);
-      closeSheet();render();toast(E.mode==="new"?(d.vg&&E.vgLink?`Brief gespeichert, verknüpft mit „${d.vgName}“`:"Brief gespeichert"):"Gespeichert");scheduleSync();
+      closeSheet();render();toast(E.mode==="new"?(d.vg&&E.vgLink?`Brief gespeichert, verknüpft mit „${d.vgName}“`:"Brief gespeichert"):"Gespeichert");scheduleSync();if(E.back)openView(d.id);
       return;
     }
   }
@@ -160,7 +162,7 @@ async function editorClick(e){
 /* ================= Notizen: Verlauf mit Datum, neueste oben (seit v54) ================= */
 const NOTE_FULL="Kein Platz mehr für Notizen an diesem Brief. Bitte eine alte löschen oder kürzer schreiben.";
 function notesHtml(d){
-  return `<h3>Notizen</h3><div class="notein"><input id="noteIn" aria-label="Neue Notiz" placeholder="Neue Notiz" maxlength="300" enterkeyhint="done" autocomplete="off"><button type="button" class="btn primary" data-act="noteadd">Hinzufügen</button></div>
+  return `<h3>Notizen</h3><div class="notein"><input id="noteIn" aria-label="Neue Notiz" placeholder="Notiz hinzufügen" maxlength="300" enterkeyhint="done" autocomplete="off"><button type="button" class="btn primary" data-act="noteadd">Sichern</button></div>
     ${(d.notes||[]).map((n,i)=>`<div class="note"><button type="button" class="nt" data-act="noteedit" data-i="${i}" aria-label="Notiz ändern: ${esc(n.t)}"><small>${n.d?dfmt(n.d):"Ohne Datum"}</small>${esc(n.t)}</button><button type="button" class="nx" data-act="notedel" data-i="${i}" aria-label="Notiz löschen">×</button></div>`).join("")}`;
 }
 async function saveNotes(id,notes){
@@ -186,42 +188,47 @@ async function noteDel(id,i){
 }
 
 /* ================= Ansicht ================= */
+// Brief über den ganzen Bildschirm: Seiten groß, Knöpfe unten; Angaben und Notizen in einem Blatt darüber
 async function openView(id){
   const d=S.docs.find(x=>x.id===id);if(!d)return;
-  S.edit={mode:"view",id,urls:[]};
-  const u=await thumbUrl(d);if(S.edit?.id!==id)return;// inzwischen geschlossen
-  const kv=[["Briefdatum",dfmt(d.letterDate)],["Kategorie",d.category],[d.refLabel||"Aktenzeichen",d.ref],
-    ["Frist",d.deadline?`${dfmt(d.deadline)} (${esc(d.deadlineKind||"Frist")})`:""],["Seiten",d.pages||""],
-    ["Ablage",d.driveId?`<a href="${esc(d.url)}" target="_blank" rel="noopener">Google Drive</a> · ${esc(d.category)} / ${esc(docDate(d).slice(0,4))}`:(S.settings.driveLinked?"wird hochgeladen …":"nur auf diesem Handy")]]
-    .filter(([,v])=>v!==""&&v!=null);
-  sheet(d.sender||"Dokument",`
-    <div class="sec hero"><div class="snd">${esc(d.sender||"")}</div><div class="sbj">${esc(d.subject||"Ohne Betreff")}</div>
-      ${(d.tags||[]).length?`<div class="btnrow" style="gap:6px">${d.tags.map(t=>`<button type="button" class="tag" style="border:0" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`:""}</div>
-    ${d.vg?vgSection(d):""}
-    ${d.summary?`<div class="sec"><h3>Kurzinfo</h3><div class="summary">${esc(d.summary)}</div></div>`:""}
-    <div class="sec"><div class="kv">${kv.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v${k==="Frist"?" em":""}">${k==="Ablage"||k==="Frist"?v:esc(v)}</span>`).join("")}</div></div>
-    <div class="sec" id="notes">${notesHtml(d)}</div>
-    ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a class="btn link" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
-    ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument öffnen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
-    <div class="sec"><div class="btnrow"><button type="button" class="btn danger" data-act="del">Löschen</button></div></div>
-    <nav class="ftb" id="viewBar" aria-label="Aktionen"><button type="button" class="main" data-act="open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Öffnen</span></button><button type="button" class="favb${d.fav?" on":""}" data-act="fav" aria-pressed="${!!d.fav}">${ICON_STAR}<span>Favorit</span></button><button type="button" data-act="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Teilen</span></button><button type="button" data-act="edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Bearbeiten</span></button></nav>
-  `,BTN_X);
-  // Werkzeugleiste weicht beim Herunterscrollen aus und kommt beim Hochscrollen zurück
-  {const sh=$("#scrim .sheet"),bar=$("#viewBar");let y=sh.scrollTop;sh.addEventListener("scroll",()=>{const ny=sh.scrollTop;if(Math.abs(ny-y)<6)return;bar.classList.toggle("away",ny>y&&ny+sh.clientHeight<sh.scrollHeight-8);y=ny},{passive:true})}
+  if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));
+  const E=S.edit={mode:"view",id,urls:[]};
+  const kv=[["Absender",esc(d.sender)],["Briefdatum",dfmt(d.letterDate)],[d.deadlineKind&&d.deadlineKind!=="Frist"?d.deadlineKind+" bis":"Frist",d.deadline?`<b>${dfmt(d.deadline)}</b>`:""],[d.refLabel||"Aktenzeichen",esc(d.ref)],["Kategorie",esc(d.category)],
+    ["Schlagwörter",(d.tags||[]).map(t=>`<button type="button" class="tl" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join(", ")],
+    ["Ablage",d.driveId?`<a href="${esc(d.url)}" target="_blank" rel="noopener">Google Drive</a>`:(S.settings.driveLinked?"wird hochgeladen …":"nur auf diesem Handy")]].filter(([,v])=>v);
+  const again=winOpen(),tb=(a,k,l,x="")=>`<button type="button" data-act="${a}"${x}>${k==="fav"?ICON_STAR:icon(k)}<span>${l}</span></button>`;
+  $("#sheetHost").innerHTML=`<div class="scrim full${again?" still":""}" id="scrim"><div class="bv" role="dialog" aria-modal="true" aria-label="${esc(d.subject||"Brief")}">
+    <div class="bhead"><button type="button" class="iconbtn" data-act="close" aria-label="Zurück">${icon("back")}</button><div class="ht"><h2>${esc(d.subject||"Ohne Betreff")}</h2><div class="hsub">${esc(d.sender||"Unbekannter Absender")}</div></div></div>
+    <div class="bpages" id="bPages"></div><div class="bnum" id="bNum" hidden></div>
+    <nav class="bbar" id="viewBar" aria-label="Aktionen">${tb("ang","info","Angaben")}${tb("share","share","Teilen")}${tb("fav","fav","Favorit",` class="favb${d.fav?" on":""}" aria-pressed="${!!d.fav}"`)}${tb("edit","edit","Bearbeiten")}${tb("open","open",d.driveId?"Drive":"Öffnen")}</nav>
+    <div class="ang" id="ang" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="Angaben">
+      <div class="sheet-head"><div class="ht"><h2>${esc(d.subject||"Ohne Betreff")}</h2></div>${BTN_X.replace('data-act="close"','data-act="angzu"')}</div>
+      ${d.summary?`<div class="summary">${esc(d.summary)}</div>`:""}
+      <div class="kv">${kv.map(([k,v])=>`<div><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`).join("")}</div>
+      ${d.vg?vgSection(d):""}
+      <div class="sec" id="notes">${notesHtml(d)}</div>
+      ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a href="${esc(a.url||`https://drive.google.com/file/d/${a.driveId}/view`)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
+      <div class="sec"><button type="button" class="mi bad" data-act="del">${icon("del")}Löschen</button></div>
+    </div></div></div></div>`;
+  histOpen();
   $("#notes").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="noteIn"){e.preventDefault();noteAdd(d.id)}});
   $("#scrim").addEventListener("click",async e=>{
+    if(e.target.id==="ang")return showAng(false);
     const b=e.target.closest("[data-act]");if(!b)return;
     switch(b.dataset.act){
+      case "ang":return showAng(true);
+      case "angzu":return showAng(false);
+      case "relogin":return shareLogin(d,true);
       case "noteadd":return noteAdd(d.id);
       case "noteedit":return noteEdit(d.id,+b.dataset.i);
       case "notedel":return noteDel(d.id,+b.dataset.i);
       case "close":return closeSheet();
       case "open":return openDoc(d);
       case "share":return shareDoc(d);
-      case "fav":return toggleFav(d.id,()=>{if(S.edit?.mode==="view"&&S.edit.id===d.id)openView(d.id)});
-      case "edit":return openEdit(d);
+      case "fav":return toggleFav(d.id,()=>{const f=S.edit===E&&$("#viewBar .favb"),on=!!live().find(x=>x.id===d.id)?.fav;if(f){f.classList.toggle("on",on);f.setAttribute("aria-pressed",String(on))}});
+      case "edit":return openEdit(d,true);
       case "vgopen":return openView(b.dataset.id);
-      case "tagsearch":closeSheet();$("#q").value=b.dataset.t;$("#qClear").hidden=false;S.q=b.dataset.t;return render();
+      case "tagsearch":closeSheet();return searchFor(b.dataset.t);
       case "del":{
         if(!confirm("Dokument löschen? Die Datei in Google Drive kommt in den Papierkorb."))return;
         await deleteDocs([d]);
@@ -229,6 +236,39 @@ async function openView(id){
       }
     }
   });
+  // Doppeltippen: Stelle vergrößern bzw. zurück auf ganze Breite (Aufziehen mit zwei Fingern geht ebenfalls)
+  $("#bPages").addEventListener("dblclick",e=>{const im=e.target.closest("img");if(!im)return;const bx=$("#bPages"),r=im.getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height;
+    const big=bx.classList.toggle("big");bx.scrollLeft=big?im.offsetLeft+fx*im.offsetWidth-bx.clientWidth/2:0;bx.scrollTop=im.offsetTop+(big?fy*im.offsetHeight-bx.clientHeight/2:-12)});
+  loadPages(E,d);
+}
+function showAng(on){const a=$("#ang");if(a)a.hidden=!on}
+/* Seiten laden: sofort die gemerkte erste Seite (oder das Vorschaubild), dann das PDF aus Drive */
+const pageKey=d=>"seite_"+d.id;
+async function smallPage(blob){ // erste Seite in Bildschirmgröße merken
+  const bmp=await createImageBitmap(blob),k=Math.min(1,1100/bmp.width),cv=document.createElement("canvas");cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
+  cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);return new Promise(r=>cv.toBlob(r,"image/jpeg",.8))}
+async function loadPages(E,d){
+  const box=$("#bPages"),num=$("#bNum"),mine=()=>S.edit===E&&box.isConnected;
+  const img=(blob,i)=>{const u=URL.createObjectURL(blob);E.urls.push(u);return `<img src="${u}" alt="Seite ${i}">`};
+  const note=(t,btn)=>{if(!mine())return;box.querySelector(".bnote")?.remove();if(t)box.insertAdjacentHTML("afterbegin",`<div class="bnote"><span>${t}</span>${btn?`<button type="button" class="btn link" data-act="relogin">Neu anmelden</button>`:""}</div>`)};
+  const mem=await dbGet("files",pageKey(d)).catch(()=>null),th=mem?null:await thumbUrl(d);if(!mine())return;
+  box.innerHTML=mem?img(mem.blob,1):th?`<img src="${th}" alt="Seite 1, Vorschau">`:`<span class="pg leer">${pageImg({})}</span>`;
+  const local=!!(d.fileId&&await dbGet("files",d.fileId).catch(()=>null));if(!mine())return;
+  if(!local){
+    if(!d.driveId)return note("Die Datei fehlt auf diesem Handy.");
+    if(!navigator.onLine)return note(mem?"Offline: nur die erste Seite.":"Offline: nur die Vorschau.");
+    if(!tokenValid())return note(mem?"Nur die erste Seite. Die Google-Anmeldung ist abgelaufen.":"Nur die Vorschau. Die Google-Anmeldung ist abgelaufen.",true)}
+  if(!mem)note("Brief wird geladen …");
+  const count=()=>{const l=[...box.querySelectorAll("img")];num.hidden=l.length<2;if(l.length<2)return;const m=box.scrollTop+box.clientHeight/2;let i=l.findIndex(x=>x.offsetTop+x.offsetHeight>=m);if(i<0)i=l.length-1;num.textContent=`${i+1} / ${l.length}`};
+  box.addEventListener("scroll",count,{passive:true});
+  let n=0;
+  const add=async(blob,i)=>{if(!mine())return;n++;
+    if(i===1){note("");const old=box.querySelector("img,.leer");old?old.outerHTML=img(blob,1):box.insertAdjacentHTML("beforeend",img(blob,1));
+      if(!mem||d.md5&&mem.md5!==d.md5)smallPage(blob).then(b=>b&&dbPut("files",{id:pageKey(d),blob:b,md5:d.md5||""})).catch(()=>{})}
+    else box.insertAdjacentHTML("beforeend",img(blob,i));
+    count()};
+  try{const l=await viewerPages({doc:d},add);if(!n&&l.length)await add(l[0],1);if(!n&&mine())note("Der Brief konnte nicht geladen werden. Über „Drive“ kannst du ihn öffnen.",!tokenValid())}
+  catch{if(mine()&&!n)note("Der Brief konnte nicht geladen werden. Über „Drive“ kannst du ihn öffnen.")}
 }
 
 /* ================= Löschen (einzeln und mehrere) ================= */
@@ -238,7 +278,7 @@ async function deleteDocs(list){
     S.deleted[d.id]=now;
     if(d.driveId)S.trash.push({kind:"file",id:d.driveId});for(const a of d.attachments||[])if(a.driveId)S.trash.push({kind:"file",id:a.driveId});if(d.calId)S.trash.push({kind:"cal",id:d.calId});
     await dbDel("docs",d.id);
-    for(const fid of [d.fileId,d.thumbId])if(fid)await dbDel("files",fid).catch(()=>{});
+    for(const fid of [d.fileId,d.thumbId,pageKey(d)])if(fid)await dbDel("files",fid).catch(()=>{});
   }
   await dbPut("meta",{key:"deleted",items:S.deleted});
   await dbPut("meta",{key:"trash",items:S.trash});
@@ -254,7 +294,7 @@ function startSel(id){
 }
 function endSel(fromPop){
   if(!S.sel)return;S.sel=null;document.body.classList.remove("selmode");render();
-  if(!fromPop&&history.state?.sel)history.back();
+  if(!fromPop)histSync();
 }
 function toggleSel(id){if(!S.sel)return;if(S.sel.has(id))S.sel.delete(id);else S.sel.add(id);render()}
 function selDocs(){return S.sel?live().filter(d=>S.sel.has(d.id)):[]}

@@ -1,13 +1,27 @@
 // Bausteine, Qualität der Texterkennung, Großansicht
 "use strict";
 /* ================= Bausteine ================= */
-function closeSheet(){if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));S.edit=null;$("#sheetHost").innerHTML=""}
-function sheet(title,body,headBtns){
+function closeSheet(){if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));S.edit=null;$("#sheetHost").innerHTML="";setTimeout(histSync,60)}
+/* Zurück-Taste des Handys schließt das offene Fenster: beim Öffnen kommt ein Eintrag {fenster} in den Verlauf, histSync räumt ihn nach dem Schließen weg */
+const HIST={own:false};
+const winOpen=()=>!!$("#scrim");
+function histOpen(){if(!history.state?.fenster)try{history.pushState({fenster:1},"")}catch{}}
+function histSync(){const st=history.state||{};if(!HIST.own&&(st.fenster&&!winOpen()||st.sel&&!S.sel)){HIST.own=true;history.back()}}
+window.addEventListener("popstate",()=>{
+  if(HIST.own){HIST.own=false;if(winOpen())histOpen();else histSync();return}
+  if(V.open||history.state?.viewer||history.state?.fenster&&winOpen())return;
+  if(!winOpen())return histSync();
+  if($("#ang")&&!$("#ang").hidden){showAng(false);return histOpen()} // erst die Angaben zu, dann der Brief
+  if(S.edit?.mode==="edit"||S.edit?.mode==="new"){histOpen();return toast("Zum Schließen oben auf das X tippen")} // Eingaben nicht verlieren
+  closeSheet()});
+// opt: sub = zweite Zeile im Kopf, left = Element links im Kopf, full = ganzer Bildschirm
+function sheet(title,body,headBtns,opt={}){
   // Fenster ist schon offen: Inhalt tauschen, nicht noch einmal hochfahren; läuft das Hochfahren noch, geht es an derselben Stelle weiter
   const again=!!$("#scrim"),t=performance.now();if(!again)sheet.at=t;const ms=Math.round(t-sheet.at),run=again&&ms<550;
-  $("#sheetHost").innerHTML=`<div class="scrim${again&&!run?" still":""}" id="scrim"${run?` style="animation-delay:-${ms}ms"`:""}><div class="sheet"${run?` style="animation-delay:-${ms}ms"`:""} role="dialog" aria-modal="true" aria-label="${esc(title)}">
-   <div class="sheet-head"><h2>${esc(title)}</h2><div class="btnrow">${headBtns}</div></div>${body}</div></div>`;
+  $("#sheetHost").innerHTML=`<div class="scrim${again&&!run?" still":""}${opt.full?" full":""}" id="scrim"${run?` style="animation-delay:-${ms}ms"`:""}><div class="sheet"${run?` style="animation-delay:-${ms}ms"`:""} role="dialog" aria-modal="true" aria-label="${esc(title)}">
+   <div class="sheet-head">${opt.left||""}<div class="ht"><h2>${esc(title)}</h2>${opt.sub?`<div class="hsub">${esc(opt.sub)}</div>`:""}</div><div class="btnrow">${headBtns}</div></div>${body}</div></div>`;
   $("#scrim").addEventListener("click",e=>{if(e.target.id==="scrim"&&S.edit?.mode!=="new")closeSheet()});
+  histOpen();
 }
 // Statuszeile; bei laufender Arbeit („…“ oder „%“) mit gewellter Fortschrittsanzeige
 function wavySvg(pct){const w=300,a=3,wl=20;let d=`M0 7`;const end=pct==null?w+40:Math.max(0,Math.min(1,pct))*w;
@@ -42,12 +56,12 @@ async function openLocalFile(d){
 }
 // Einen Brief teilen: Datei vom Handy oder aus Drive; ist die Google-Anmeldung abgelaufen, neu anmelden und danach weitermachen (start.js)
 const SHARE_KEY="gshare";
-function shareLogin(d){
-  try{localStorage.setItem(SHARE_KEY,JSON.stringify({id:d.id,at:Date.now()}))}catch{}
+function shareLogin(d,view){ // view: nur den Brief wieder öffnen, nicht teilen
+  try{localStorage.setItem(SHARE_KEY,JSON.stringify({id:d.id,at:Date.now(),view:!!view}))}catch{}
   toast("Google-Anmeldung wird erneuert …");connectDrive(true);
 }
 function takePendingShare(){
-  try{const t=JSON.parse(localStorage.getItem(SHARE_KEY)||"null");localStorage.removeItem(SHARE_KEY);return t&&Date.now()-t.at<300000?t.id:null}catch{return null}
+  try{const t=JSON.parse(localStorage.getItem(SHARE_KEY)||"null");localStorage.removeItem(SHARE_KEY);return t&&Date.now()-t.at<300000?t:null}catch{return null}
 }
 async function shareDoc(d,again){
   if(shareDoc.busy)return;shareDoc.busy=true;

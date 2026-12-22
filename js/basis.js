@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v56";
+const APP_VERSION="v57";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -36,7 +36,7 @@ const DEFAULT_CATEGORIES=[
   {name:"Behörden/Sonstiges",keywords:["stadt","amt","behörde","familienkasse","kindergeld","rentenversicherung","kita","schule","bürgeramt","beitragsservice","rundfunk","telekom","vodafone","vertrag"]}
 ];
 const DEFAULT_SETTINGS={categories:DEFAULT_CATEGORIES,lastBackup:null};
-const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"jahr",open:{},year:null,q:"",edit:null,scan:null,sel:null,shown:[],inbox:[]};
+const S={docs:[],deleted:{},trash:[],settings:structuredClone(DEFAULT_SETTINGS),loaded:false,status:"alle",cat:"alle",group:"keine",sort:"datum",open:{},q:"",find:false,edit:null,scan:null,sel:null,shown:[],inbox:[]};
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -89,8 +89,7 @@ async function thumbUrl(d){
   const f=await dbGet("files",d.thumbId).catch(()=>null);if(!f)return null;const u=URL.createObjectURL(f.blob);thumbCache.set(d.thumbId,u);return u;
 }
 /* ================= Gruppierung ================= */
-const GROUPS=[["keine","Keine"],["kategorie","Kategorie"],["absender","Absender"],["jahr","Jahr"],["vorgang","Vorgang"]];
-// Start (seit v49): neueste Briefe und eine Kachel je Jahr; Kachel öffnet die Jahresansicht (S.year). Andere Gruppierungen: Karten zum Aufklappen, Wahl gilt bis zum Schließen der App
+const GROUPS=[["keine","Ohne"],["kategorie","Kategorie"],["absender","Absender"],["vorgang","Vorgang"]];
 try{localStorage.removeItem("grp")}catch{}
 // Absender grob vereinheitlichen: Groß-/Kleinschreibung, Satzzeichen, Rechtsformen ignorieren
 const LEGAL=new Set(["gmbh","mbh","ag","kg","kgaa","ohg","gbr","ug","se","ev","eg","co","und","haftungsbeschraenkt","vvag","ltd","inc"]);
@@ -112,7 +111,6 @@ function groupRows(rows){
   const m=S.group;let gf,order;
   if(m==="kategorie"){gf=d=>({key:d.category||"",name:d.category||"Ohne Kategorie"});order=(a,b)=>!a.key-!b.key||a.name.localeCompare(b.name,"de")}
   else if(m==="absender"){gf=senderGroups(rows);order=(a,b)=>!a.key-!b.key||a.name.localeCompare(b.name,"de",{sensitivity:"base"})}
-  else if(m==="jahr"){gf=d=>{const y=docDate(d).slice(0,4);return {key:y,name:y}};order=(a,b)=>b.key.localeCompare(a.key)}
   else if(m==="vorgang"){gf=d=>d.vg?{key:d.vg,name:d.vgName||"Vorgang"}:{key:"",name:"Ohne Vorgang"};
     const last=new Map();for(const d of rows)if(d.vg&&docDate(d)>(last.get(d.vg)||""))last.set(d.vg,docDate(d));
     order=(a,b)=>!a.key-!b.key||(last.get(b.key)||"").localeCompare(last.get(a.key)||"")}
@@ -124,16 +122,21 @@ function groupRows(rows){
   return out;
 }
 const MONTHS=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
-const N_NEW=3,N_FLAT=20; // Zahl der neuesten Briefe auf der Startseite; bis zu so vielen Treffern zeigt ein Filter gleich alle Briefe
+const N_NEW=3; // Zahl der neuesten Briefe als Seiten auf der Startseite
 function grpSub(docs){return `${docs.length} Brief${docs.length===1?"":"e"}`}
 const segHtml=docs=>`<div class="cseg">${docs.map(cardHtml).join("")}</div>`;
-// Briefe in Abschnitten mit Überschrift (Jahr oder Monat); Reihenfolge der Briefe bleibt
-function sectionsHtml(rows,keyOf,nameOf){
-  const out=[];for(const d of rows){const k=keyOf(d);if(!out.length||out.at(-1).k!==k)out.push({k,docs:[]});out.at(-1).docs.push(d)}
-  return out.map(x=>`<h2 class="lh">${esc(nameOf(x.k))}</h2>${segHtml(x.docs)}`).join("");
-}
 const yearOf=d=>docDate(d).slice(0,4);
-const byYear=rows=>sectionsHtml(rows,yearOf,y=>y||"Ohne Datum");
+// Nach Datum: Überschrift je Jahr, das laufende Jahr braucht keine
+function byYear(rows){
+  const out=[];for(const d of rows){const k=yearOf(d);if(!out.length||out.at(-1).k!==k)out.push({k,docs:[]});out.at(-1).docs.push(d)}
+  return out.map(x=>(x.k===today().slice(0,4)?"":`<h3 class="yh">${esc(x.k||"Ohne Datum")}</h3>`)+segHtml(x.docs)).join("");
+}
+// Reihenfolge der Liste (Knopf rechts über der Liste)
+const SORTS=[["datum","Datum"],["absender","Absender"],["betreff","Betreff"]];
+function sortRows(rows){const k={absender:d=>d.sender||"",betreff:d=>d.subject||""}[S.sort];
+  return k?[...rows].sort((a,b)=>!k(a)-!k(b)||k(a).localeCompare(k(b),"de",{sensitivity:"base"})):rows}
+const listHtml=rows=>S.sort==="datum"?byYear(rows):segHtml(sortRows(rows));
+const listHead=t=>`<div class="lhead"><h2>${t}</h2><button type="button" class="btn link" data-sort><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5v14M4 16l3 3 3-3M13 6h7M13 11h5M13 16h3"/></svg>${SORTS.find(s=>s[0]===S.sort)[1]}<span class="vh">, Reihenfolge ändern</span></button></div>`;
 const allSelected=g=>!!S.sel&&g.docs.every(d=>S.sel.has(d.id));
 // Erste Seite als Bild; ohne Vorschaubild angedeutete Textzeilen
 function pageImg(d){const u=thumbCache.get(d.thumbId);return d.thumbId?`<img alt="" ${u?`src="${u}"`:`data-thumb="${d.thumbId}"`}>`:`<span class="noimg"><i></i><i></i><i></i><i></i><i></i></span>`}
@@ -141,24 +144,16 @@ async function loadThumbs(root){for(const img of root.querySelectorAll("img[data
   const u=await thumbUrl({thumbId:img.dataset.thumb});if(u)img.src=u;else img.outerHTML=pageImg({});img.removeAttribute("data-thumb")}}
 function pcardHtml(d){const on=S.sel?.has(d.id);
   return `<button type="button" class="pcard${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}><span class="pg">${pageImg(d)}${d.fav?`<span class="fav on">${ICON_STAR}<span class="vh">Favorit</span></span>`:""}</span><span class="snd">${esc(d.sender||"Unbekannter Absender")}</span><span class="dt">${dshort(docDate(d))}</span></button>`}
+// Startseite: die neuesten Briefe als Seiten, darunter alle übrigen als Liste
 function homeHtml(rows){
-  return `<h2 class="lh">Zuletzt</h2><div class="pcards">${rows.slice(0,N_NEW).map(pcardHtml).join("")}</div><h2 class="lh">Archiv</h2><div class="years">${S.groups.map(g=>
-    `<button type="button" class="tile${allSelected(g)?" allsel":""}" data-grp="${esc(g.key)}"><span class="gn">${esc(g.name||"Ohne Datum")}</span><span class="c">${grpSub(g.docs)}</span>${ICON_CHEV}</button>`).join("")}</div>`;
+  const neu=rows.slice(0,N_NEW),rest=S.sort==="datum"?rows.slice(N_NEW):rows;
+  return `<div class="pcards">${neu.map(pcardHtml).join("")}</div>`+(rest.length?listHead(S.sort==="datum"?"Ältere Briefe":"Alle Briefe")+listHtml(rest):"");
 }
-function yearHtml(rows){
-  return `<div class="yhead"><button type="button" class="iconbtn" data-year="back" aria-label="Zurück zur Startseite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h2>${esc(S.year||"Ohne Datum")}</h2><span class="c">${rows.length?grpSub(rows):""}</span></div>`
-    +(rows.length?sectionsHtml(rows,d=>docDate(d).slice(5,7),m=>MONTHS[+m-1]||"Ohne Monat"):`<div class="empty">Keine Dokumente in dieser Ansicht.</div>`);
+function openSort(){
+  S.edit={mode:"sort",urls:[]};
+  sheet("Sortieren nach",`<div class="mlist">${SORTS.map(([k,l])=>`<button type="button" class="mi" data-s="${k}" aria-pressed="${S.sort===k}">${l}</button>`).join("")}</div>`,BTN_X);
+  $("#scrim").addEventListener("click",e=>{const x=e.target.closest("[data-s],[data-act=close]");if(!x)return;if(x.dataset.s)S.sort=x.dataset.s;closeSheet();render()});
 }
-// Jahresansicht: Zurück-Taste des Handys führt zur Startseite, Scrollstelle bleibt erhalten
-let homeScroll=0;
-function openYear(y){homeScroll=window.scrollY;S.year=y;try{history.pushState({jahr:y},"")}catch{}render();window.scrollTo(0,0)}
-function closeYear(fromPop){if(S.year===null)return;S.year=null;render();window.scrollTo(0,homeScroll);if(!fromPop&&history.state?.jahr!==undefined)history.back()}
-window.addEventListener("popstate",()=>{
-  if(S.year===null||history.state?.jahr!==undefined||history.state?.viewer||history.state?.sel)return;
-  if($("#scrim")||S.edit){ // offenes Fenster zuerst; Eingaben in Formularen nicht verwerfen
-    try{history.pushState({jahr:S.year},"")}catch{}
-    if(!["new","edit"].includes(S.edit?.mode))closeSheet();return}
-  closeYear(true)});
 const isGrpOpen=k=>!!S.q||(S.open[S.group]||[]).includes(k);
 function toggleGrp(k){const l=new Set(S.open[S.group]||[]);l.has(k)?l.delete(k):l.add(k);S.open[S.group]=[...l];render()}
 function selectGrp(k){
@@ -171,16 +166,16 @@ const BTN_X=`<button type="button" class="iconbtn xbtn" data-act="close" aria-la
 const ICON_CHEV=`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`;
 const ICON_STAR=`<svg class="star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>`;
 // Kurzes Datum im laufenden Jahr und in der Jahresansicht, sonst mit Jahr
-function dshort(s){if(!s)return "";const y=s.slice(0,4);return y===S.year||y===today().slice(0,4)?`${+s.slice(8,10)}. ${MONTHS[+s.slice(5,7)-1]?.slice(0,3)||""}${MONTHS[+s.slice(5,7)-1]?.length>4?".":""}`:dfmt(s)}
+function dshort(s){if(!s)return "";const y=s.slice(0,4);return y===today().slice(0,4)?`${+s.slice(8,10)}. ${MONTHS[+s.slice(5,7)-1]?.slice(0,3)||""}${MONTHS[+s.slice(5,7)-1]?.length>4?".":""}`:dfmt(s)}
+const ICON_MORE=`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>`;
+// Zeile in der Liste: Betreff, darunter Absender und Datum; rechts das Menü
 function cardHtml(d){
-  const sn=S.q?snippet(d,S.q):"",on=S.sel?.has(d.id),nm=d.sender||"Unbekannter Absender";
-  return `<button type="button" class="card${on?" sel":""}" data-id="${d.id}"${S.sel?` aria-pressed="${!!on}"`:""}>
-      <span class="pg" aria-hidden="true">${pageImg(d)}</span>
-      <span class="body">
-        <span class="r1"><span class="snd">${esc(nm)}</span><span class="dt">${dshort(docDate(d))}</span></span>
-        <span class="sbj">${esc(d.subject||"Ohne Betreff")}</span>
-        ${sn?`<span class="hit">${sn}</span>`:""}
-      </span><span class="fav${d.fav?" on":""}" data-fav="${d.id}">${ICON_STAR}<span class="vh">${d.fav?"Favorit, Stern entfernen":"Als Favorit markieren"}</span></span></button>`;
+  const sn=S.q?snippet(d,S.q):"",on=S.sel?.has(d.id),t=d.subject||"Ohne Betreff";
+  return `<div class="card${on?" sel":""}" data-id="${d.id}"><button type="button" class="cm"${S.sel?` aria-pressed="${!!on}"`:""}>
+      <span class="sbj"><span>${esc(t)}</span>${d.fav?`<span class="fav on">${ICON_STAR}<span class="vh">Favorit</span></span>`:""}</span>
+      <span class="snd">${esc(d.sender||"Unbekannter Absender")} · ${dshort(docDate(d))}</span>
+      ${sn?`<span class="hit">${sn}</span>`:""}
+    </button>${S.sel?`<span class="tick" aria-hidden="true"></span>`:`<button type="button" class="iconbtn more" data-more aria-label="Aktionen: ${esc(t)}">${ICON_MORE}</button>`}</div>`;
 }
 function render(){
   if(!S.loaded)return;
@@ -189,36 +184,31 @@ function render(){
   // Filter
   const cnt=f=>all.filter(f).length;
   const stF=(STS.find(s=>s[0]===S.status)||STS[0])[2],grL=(GROUPS.find(g=>g[0]===S.group)||GROUPS[0])[1];
-  const nAct=(S.cat!=="alle")+(S.group!=="jahr");
+  const nAct=(S.status==="fav")+(S.cat!=="alle")+(S.group!=="keine");
   $("#fBadge").hidden=!nAct;$("#fBadge").textContent=nAct;$("#btnFilter").setAttribute("aria-pressed",String(!!nAct));
   // Zeile mit aktiven Filtern (Start: alle Briefe): Status immer (damit klar ist, was die Liste zeigt), Rest nur wenn gesetzt
   $("#actChips").hidden=!!S.q||!!S.sel||!nAct;
-  $("#nav").hidden=!!S.sel;document.querySelectorAll("#nav [data-qs]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.qs===S.status)));
-  $("header.top h1").textContent=S.status==="fav"?"Favoriten":"Dokumente";$("header.top").hidden=S.year!==null&&!S.q;
+  const find=!!S.q||S.find;$("#srow").hidden=!find;$("#top").hidden=find;$("#btnAdd").hidden=!!S.sel||find;$("#qClear").hidden=!$("#q").value;
   $("#actChips").innerHTML=""
+    +(S.status==="fav"?`<button type="button" class="chip on" data-f="fav" aria-label="Filter Favoriten entfernen">Favoriten<span class="x" aria-hidden="true">×</span></button>`:"")
     +(S.cat!=="alle"?`<button type="button" class="chip on" data-f="cat" aria-label="Kategorie ${esc(S.cat)} entfernen">${esc(S.cat)}<span class="x" aria-hidden="true">×</span></button>`:"")
-    +(S.group!=="jahr"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung zurücksetzen">${S.group==="keine"?"Ohne Gruppierung":"Nach "+grL}<span class="x" aria-hidden="true">×</span></button>`:"");
+    +(S.group!=="keine"?`<button type="button" class="chip on" data-f="group" aria-label="Gruppierung zurücksetzen">Nach ${grL}<span class="x" aria-hidden="true">×</span></button>`:"");
   if($("#fpBody"))$("#fpBody").innerHTML=filterBody(all,cnt,stF);
   // Liste
   let rows=all.filter(d=>(S.q?true:stF(d))&&(S.cat==="alle"||d.category===S.cat)&&matchQ(d,S.q));
   rows.sort((a,b)=>docDate(b).localeCompare(docDate(a))||(b.createdAt||"").localeCompare(a.createdAt||""));
-  if(S.year!==null&&S.group==="jahr"&&!S.q)rows=rows.filter(d=>yearOf(d)===S.year);
   S.shown=rows.map(d=>d.id);
   if(S.sel){const ids=new Set(all.map(d=>d.id));for(const id of [...S.sel])if(!ids.has(id))S.sel.delete(id)}
   updateSelBar();
   const list=$("#list");
-  if(!all.length){list.innerHTML=`<div class="empty">Noch keine Dokumente.<br>Brief mit dem Drive-Scanner scannen und in „Dokumente/0 Eingang“ speichern. Dann hier auf „Eingang“ tippen.</div>`;return}
-  if(!rows.length&&(S.q||S.group!=="jahr"||S.year===null)){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":S.status==="fav"?"Noch keine Favoriten.<br>Stern antippen oder Brief nach rechts wischen.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
+  if(!all.length){list.innerHTML=`<div class="empty">Noch keine Dokumente.<br>Brief mit dem Drive-Scanner scannen und in „Dokumente/0 Eingang“ speichern. Dann unten rechts auf den Eingang tippen.</div>`;return}
+  if(!rows.length){list.innerHTML=`<div class="empty">${S.q?"Nichts gefunden.":S.status==="fav"?"Noch keine Favoriten.<br>Brief nach rechts wischen oder das Menü rechts am Brief öffnen.":"Keine Dokumente in dieser Ansicht."}</div>`;return}
   let html="";S.groups=null;
-  if(S.group==="keine"||S.group==="jahr"&&S.q)html=byYear(rows);
-  else if(S.group==="jahr"){
-    if(S.year!==null)html=yearHtml(rows);
-    else if(S.status==="fav"||S.cat!=="alle"&&rows.length<=N_FLAT)html=byYear(rows);
-    else{S.groups=groupRows(rows);html=homeHtml(rows)}
-  }else{
+  if(S.group==="keine")html=S.q?byYear(rows):S.status!=="fav"&&S.cat==="alle"?homeHtml(rows):listHead(nBriefe(rows.length))+listHtml(rows);
+  else{
     S.groups=groupRows(rows);
     for(const g of S.groups){
-      if(S.group==="vorgang"&&!g.key){html+=`<h2 class="lh">Ohne Vorgang</h2>`+segHtml(g.docs);continue} // Briefe ohne Vorgang einzeln
+      if(S.group==="vorgang"&&!g.key){html+=`<h3 class="yh">Ohne Vorgang</h3>`+segHtml(g.docs);continue} // Briefe ohne Vorgang einzeln
       const open=isGrpOpen(g.key);
       html+=`<div class="gbox"><button type="button" class="grp${allSelected(g)?" allsel":""}" data-grp="${esc(g.key)}" aria-expanded="${open}"><span class="gt"><span class="gn">${esc(g.name)}</span><span class="c">${grpSub(g.docs)}</span></span>${ICON_CHEV}</button>${open?segHtml(g.docs):""}</div>`;
     }
@@ -226,30 +216,31 @@ function render(){
   list.innerHTML=html;loadThumbs(list);
 }
 /* ================= Filter (Panel von unten) ================= */
-// Bereiche in der Leiste unten
 const STS=[["alle","Alle",()=>true],["fav","Favoriten",d=>!!d.fav]];
 function filterBody(all,cnt,stF){
   const cats=["alle",...catNames()];
-  return `<div class="sec fsec"><h3>Kategorie</h3><div class="chips fwrap">${cats.map(c=>`<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${S.cat===c}">${c==="alle"?"Alle":esc(c)}<span class="c">${cnt(d=>(c==="alle"||d.category===c)&&stF(d))}</span></button>`).join("")}</div></div>
+  return `<div class="sec fsec"><h3>Anzeigen</h3><div class="chips fwrap">${STS.map(([k,l,f])=>`<button type="button" class="chip" data-st="${k}" aria-pressed="${S.status===k}">${l}<span class="c">${cnt(f)}</span></button>`).join("")}</div></div>
+   <div class="sec fsec"><h3>Kategorie</h3><div class="chips fwrap">${cats.map(c=>`<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${S.cat===c}">${c==="alle"?"Alle":esc(c)}<span class="c">${cnt(d=>(c==="alle"||d.category===c)&&stF(d))}</span></button>`).join("")}</div></div>
    <div class="sec fsec"><h3>Gruppieren</h3><div class="chips fwrap">${GROUPS.map(([k,l])=>`<button type="button" class="chip" data-group="${k}" aria-pressed="${S.group===k}">${l}</button>`).join("")}</div></div>`;
 }
-function resetFilter(){S.year=null;S.status="alle";S.cat="alle";S.group="jahr"}
+function resetFilter(){S.status="alle";S.cat="alle";S.group="keine"}
 function openFilter(){
   sheet("Filter",`<div id="fpBody"></div>`,`<button type="button" class="btn link" data-fp="reset">Zurücksetzen</button><button type="button" class="btn primary" data-fp="done">Fertig</button>`);
   const host=$("#scrim");
   host.addEventListener("click",e=>{
-    const b=e.target.closest("[data-cat],[data-group],[data-fp]");if(!b)return;
+    const b=e.target.closest("[data-st],[data-cat],[data-group],[data-fp]");if(!b)return;
     if(b.dataset.fp==="done")return closeSheet();
     if(b.dataset.fp==="reset")resetFilter();
+    else if(b.dataset.st)S.status=b.dataset.st;
     else if(b.dataset.cat)S.cat=b.dataset.cat;
-    else if(b.dataset.group){S.group=b.dataset.group;S.year=null}
+    else if(b.dataset.group)S.group=b.dataset.group;
     render()});
   render();
 }
 $("#btnFilter").addEventListener("click",()=>openFilter());
 $("#actChips").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;const f=b.dataset.f;
   if(f==="open")return openFilter();
-  if(f==="cat")S.cat="alle";else if(f==="group")S.group="jahr";
+  if(f==="cat")S.cat="alle";else if(f==="group")S.group="keine";else if(f==="fav")S.status="alle";
   render()});
 /* Mehrfachauswahl: langes Drücken startet die Auswahl, danach Antippen zum Hinzufügen/Entfernen */
 const LP={t:null,x:0,y:0,fired:false};
@@ -263,11 +254,11 @@ $("#list").addEventListener("contextmenu",e=>{const g=e.target.closest("[data-gr
   const b=e.target.closest(".card[data-id],.pcard[data-id]");if(!b)return;e.preventDefault();
   if(!S.sel&&!LP.fired){clearTimeout(LP.t);LP.fired=true;startSel(b.dataset.id)}});
 $("#list").addEventListener("click",e=>{
-  const g=e.target.closest("[data-grp]");if(g){if(LP.fired){LP.fired=false;return}return g.classList.contains("tile")?openYear(g.dataset.grp):toggleGrp(g.dataset.grp)}
-  if(e.target.closest("[data-year]"))return closeYear();
+  const g=e.target.closest("[data-grp]");if(g){if(LP.fired){LP.fired=false;return}return toggleGrp(g.dataset.grp)}
+  if(e.target.closest("[data-sort]"))return openSort();
   const b=e.target.closest("[data-id]");if(!b)return;
   if(LP.fired){LP.fired=false;return}
-  if(!S.sel&&e.target.closest("[data-fav]"))return toggleFav(b.dataset.id);
+  if(!S.sel&&e.target.closest("[data-more]"))return openMenu(b.dataset.id);
   if(S.sel){toggleSel(b.dataset.id);return}
   openView(b.dataset.id)});
 /* Wischen nach rechts = Favorit an/aus (mit Rückgängig). Nur außerhalb der Mehrfachauswahl. */
@@ -303,8 +294,20 @@ $("#list").addEventListener("pointermove",e=>{
   setTimeout(()=>{if(go)toggleFav(id);else if(wrap.isConnected){wrap.replaceWith(card)}},200)}));
 $("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preventDefault();SW.block=false}},true);
 $("#btnAdd").addEventListener("click",()=>openInbox());
-$("#nav").addEventListener("click",e=>{const b=e.target.closest("[data-qs]");if(!b)return;
-  closeYear();if(S.q){S.q="";$("#q").value="";$("#qClear").hidden=true}S.status=b.dataset.qs;render();window.scrollTo(0,0)});
+// Menü an einem Brief (drei Punkte)
+const MI={open:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+  edit:'<path d="M4 20l1-4L16 5l3 3L8 19z"/>',sel:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3 5-6"/>',del:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/>',back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  fav:'<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>'};
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI[k]}</svg>`;
+function openMenu(id){
+  const d=live().find(x=>x.id===id);if(!d)return;S.edit={mode:"menu",urls:[]};
+  sheet(d.subject||"Ohne Betreff",`<div class="mlist">${[["open","Öffnen"],["share","Teilen"],["fav",d.fav?"Favorit entfernen":"Als Favorit markieren"],["edit","Bearbeiten"],["sel","Mehrere auswählen"],["del","Löschen"]]
+    .map(([k,l])=>`<button type="button" class="mi${k==="del"?" bad":""}" data-act="${k}">${icon(k)}${l}</button>`).join("")}</div>`,BTN_X,{sub:`${d.sender||"Unbekannter Absender"} · ${dshort(docDate(d))}`,left:`<span class="pg mpg">${pageImg(d)}</span>`});
+  loadThumbs($("#scrim"));
+  $("#scrim").addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b)return;const a=b.dataset.act;closeSheet();
+    if(a==="open")return openView(id);if(a==="share")return shareDoc(d);if(a==="fav")return toggleFav(id);if(a==="edit")return openEdit(d);if(a==="sel")return startSel(id);
+    if(a==="del"&&confirm("Dokument löschen? Die Datei in Google Drive kommt in den Papierkorb.")){await deleteDocs([d]);render();toast("Gelöscht");scheduleSync()}});
+}
 // Aktionen im Eingang: in Drive scannen, PDF vom Handy
 const INBOX_ADD=`<div class="sec addrow"><button type="button" class="btn" data-add="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>In Drive scannen</button><button type="button" class="btn" data-add="pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>PDF vom Handy wählen</button></div>`;
 $("#sheetHost").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;closeSheet();
@@ -315,7 +318,11 @@ function openInboxFolder(){const id=S.settings.driveInboxId;
   if(!S.settings.driveLinked||!id)return toast("Erst in den Einstellungen mit Google Drive verbinden");
   window.open(`https://drive.google.com/drive/folders/${encodeURIComponent(id)}`,"_blank","noopener");toast("In Drive: „+“ und „Scannen“ tippen")}
 $("#btnSettings").addEventListener("click",()=>openSettings());
-(()=>{const q=$("#q"),c=$("#qClear");let t;
-q.addEventListener("input",()=>{c.hidden=!q.value;clearTimeout(t);t=setTimeout(()=>{S.q=q.value.trim();render()},150)});
-c.addEventListener("click",()=>{q.value="";c.hidden=true;S.q="";render();q.focus()});
-q.addEventListener("keydown",e=>{if(e.key==="Escape"){q.value="";c.hidden=true;S.q="";render()}else if(e.key==="Enter")q.blur()});})();
+function searchFor(t){S.find=true;S.q=t;$("#q").value=t;render();window.scrollTo(0,0)}
+function closeSearch(){clearTimeout(closeSearch.t);S.find=false;S.q="";$("#q").value="";render()}
+(()=>{const q=$("#q");
+$("#btnSearch").addEventListener("click",()=>{S.find=true;render();q.focus()});
+$("#qBack").addEventListener("click",closeSearch);
+q.addEventListener("input",()=>{$("#qClear").hidden=!q.value;clearTimeout(closeSearch.t);closeSearch.t=setTimeout(()=>{S.q=q.value.trim();render()},150)});
+$("#qClear").addEventListener("click",()=>{q.value="";S.q="";S.find=true;render();q.focus()});
+q.addEventListener("keydown",e=>{if(e.key==="Escape")closeSearch();else if(e.key==="Enter")q.blur()});})();

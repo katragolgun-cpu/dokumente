@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Alte Ansicht (Stand v56), eingefroren als Rückweg. Umschalten in den Einstellungen. Nicht weiterentwickeln. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dokumente</title>
+<meta name="theme-color" content="#f6f6f4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="alt/css/app.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="apphead">
+  <header class="top">
+    <h1>Dokumente</h1>
+    <button class="iconbtn" id="btnSettings" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="dot" id="settingsDot" hidden></span></button>
+  </header>
+  <div class="srow"><div class="search" role="search"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="text" inputmode="search" id="q" placeholder="Suchen" aria-label="Dokumente durchsuchen" autocomplete="off" enterkeyhint="search"><button type="button" id="qClear" aria-label="Suche leeren" hidden>×</button><button class="iconbtn" id="btnFilter" type="button" aria-label="Filter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="fbadge" id="fBadge" hidden></span></button></div></div>
+  </div>
+  <div id="importBar" class="hint" hidden></div>
+  <nav class="chips act" id="actChips" aria-label="Aktive Filter"></nav>
+  <section class="list" id="list" aria-live="polite"><div class="empty">Dokumente werden geladen …</div></section>
+</div>
+<nav class="nav" id="nav" aria-label="Hauptbereiche"><button type="button" data-qs="alle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Start</span></button><button type="button" data-qs="fav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg><span>Favoriten</span></button><button type="button" id="btnAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg><span>Eingang</span><b class="fabn" id="inboxN" hidden></b></button></nav>
+<div class="selbar" id="selBar" hidden><div class="in">
+  <div class="selhead"><button type="button" class="btn link" data-sel="cancel">Abbrechen</button><span id="selCount">0 ausgewählt</span><button type="button" class="btn link" data-sel="all" id="selAll">Alle</button></div>
+  <div class="selacts"><button type="button" class="btn" data-sel="fav">Favorit</button><button type="button" class="btn" data-sel="cat">Kategorie</button><button type="button" class="btn" data-sel="link">Verknüpfen</button><button type="button" class="btn" data-sel="share">Teilen</button><button type="button" class="btn danger" data-sel="del">Löschen</button></div>
+</div></div>
+<input type="file" id="pick" accept="image/*,application/pdf" hidden>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="pickBackup" accept="application/json,.json" hidden>
+<div id="sheetHost"></div>
+<div id="viewerHost"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+/* Start-Hilfe: Fehler beim Laden sichtbar machen (seit v45) */
+(function(){var errs=[];
+  function show(title){var l=document.getElementById("list");if(!l)return;
+    var g=function(n){try{return typeof window[n]!=="undefined"||typeof eval(n)!=="undefined"?"ja":"nein"}catch(e){return "nein"}};
+    var t=title+"\n\n"+(errs.length?errs.join("\n"):"Keine Fehlermeldung.")+"\n\nGeladen: Parser "+g("Letter")+", Basis "+g("render")+", Drive "+g("syncNow")+", Umsortieren "+g("checkResort")+", Start "+(window.__startRan?"ja":"nein")+"\nSchritt: "+(window.__stage||"-")
+      +"\nVersion: "+(typeof APP_VERSION!=="undefined"?APP_VERSION:"?")+"\nService Worker: "+(navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL.split("/").pop():"keiner");
+    l.innerHTML='<div class="empty" style="text-align:left;white-space:pre-wrap;font-size:13px"></div><div class="btnrow" style="justify-content:center;margin-top:12px"><button type="button" class="btn" onclick="location.reload()">Neu laden</button></div>';
+    l.firstChild.textContent=t;}
+  window.addEventListener("error",function(e){errs.push((e.filename||"").split("/").pop()+":"+(e.lineno||"")+" "+(e.message||(e.target&&e.target.src?"Datei nicht geladen: "+e.target.src.split("/").pop():"Fehler")))},true);
+  window.addEventListener("unhandledrejection",function(e){errs.push("Promise: "+((e.reason&&(e.reason.message||e.reason.name))||e.reason))});
+  setTimeout(function(){if(window.__stage!=="fertig")show("Die App startet nicht. Bitte ein Bildschirmfoto an Claude schicken.")},8000);
+})();
+</script>
+<script src="alt/parser.js"></script>
+<script src="alt/js/basis.js"></script>
+<script src="alt/js/bausteine.js"></script>
+<script src="alt/js/erfassen.js"></script>
+<script src="alt/js/einstellungen.js"></script>
+<script src="alt/js/scanner.js"></script>
+<script src="alt/js/drive.js"></script>
+<script src="alt/js/import.js"></script>
+<script src="alt/js/start.js"></script>
+</body>
+</html>
