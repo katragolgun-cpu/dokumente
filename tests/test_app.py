@@ -611,6 +611,38 @@ def test_drive_oeffnen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_teilen(p):
+    print("Einzelnen Brief teilen: Anmeldung abgelaufen, langes Laden, Fehlermeldungen")
+    docs = [doc(1), doc(2)]
+    pdf = {"id": "D1", "name": docs[0]["name"], "parents": ["C_AUTO24"], "mimeType": "application/pdf", "content": b"%PDF-1.4 test"}
+    dr = FakeDrive(FOLDERS + [pdf, {"id": "D2", "name": docs[1]["name"], "parents": ["C_AUTO24"]}]); b, pg, errs = run(p, dr, docs)
+    logins = []
+    def google(route): logins.append(route.request.url); route.fulfill(body="<p>Google</p>", headers={"content-type": "text/html"})
+    pg.context.route(re.compile(r"https://accounts\.google\.com/.*"), google)
+    pg.context.add_init_script("""window._shared=[];window._deny=!!localStorage.getItem('_deny');navigator.canShare=()=>true;
+      navigator.share=async x=>{if(window._deny){window._deny=false;throw new DOMException('x','NotAllowedError')}window._shared.push([x.files[0].name,await x.files[0].text()])}""")
+    pg.reload(); pg.wait_for_timeout(2000)
+    share = lambda: (pg.click("#viewBar [data-act=share]"), pg.wait_for_timeout(500))
+    pg.evaluate("openView('d1')"); pg.wait_for_timeout(700); share()
+    check(pg.evaluate("window._shared") == [[docs[0]["name"], "%PDF-1.4 test"]], "angemeldet: Datei aus Drive geteilt")
+    pg.evaluate("window._deny=true"); share()
+    check(pg.locator("#scrim [data-act=go]").count() == 1, "Teilen-Menü blockiert: Knopf „Jetzt teilen“")
+    pg.click("#scrim [data-act=go]"); pg.wait_for_timeout(500)
+    check(pg.evaluate("window._shared.length") == 2 and pg.locator("#viewBar").count() == 1, "geteilt, zurück im Brief")
+    pg.context.set_offline(True); share()
+    check("Internetverbindung" in pg.inner_text("#toast"), "offline: klare Meldung"); pg.context.set_offline(False)
+    pg.evaluate("G.exp=0;localStorage.removeItem('gtok');localStorage.setItem('_deny','1')"); share(); pg.wait_for_timeout(500)
+    check(len(logins) == 1 and "prompt=none" in logins[0], "abgelaufen: Anmeldung wird erneuert")
+    st = re.search(r"state=([^&]+)", logins[0]).group(1)
+    pg.goto("http://127.0.0.1:%d/#access_token=T2&expires_in=3600&state=%s&scope=https://www.googleapis.com/auth/drive" % (PORT, st)); pg.wait_for_timeout(2500)
+    check(pg.locator("#scrim [data-act=go]").count() == 1, "nach der Rückkehr: Brief geladen, „Jetzt teilen“")
+    pg.click("#scrim [data-act=go]"); pg.wait_for_timeout(500)
+    check(pg.evaluate("window._shared.length") == 1 and len(logins) == 1, "geteilt nach neuer Anmeldung")
+    pg.evaluate("localStorage.removeItem('_deny')"); pg.reload(); pg.wait_for_timeout(1500)
+    check(pg.locator("#scrim").count() == 0, "beim nächsten Start kein erneutes Teilen")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_vorgang(p):
     print("Vorgänge: Briefe verknüpfen")
     docs = [doc(1, ref="AZ-4711-23", status="todo"), doc(2), doc(3), doc(4)]
@@ -685,7 +717,7 @@ def test_text_ordnen(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang]
+TESTS = [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang, test_teilen]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

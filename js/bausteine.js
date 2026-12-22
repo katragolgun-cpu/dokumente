@@ -47,13 +47,45 @@ async function openLocalFile(d){
   if(d.url){window.open(d.url,"_blank");return}
   toast("Datei ist auf diesem Gerät nicht vorhanden.");
 }
-async function shareDoc(d){
-  let f=d.fileId&&await dbGet("files",d.fileId);
-  if(!f&&d.driveId){const b=await driveBlob(d.driveId);if(b)f={blob:b}}
-  if(!f){toast("Datei nicht verfügbar.");return}
-  const file=new File([f.blob],d.name||fileName(d),{type:"application/pdf"});
-  if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:d.subject||"Dokument"})}catch{}}
-  else{const u=URL.createObjectURL(f.blob);const a=document.createElement("a");a.href=u;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),5000)}
+// Einen Brief teilen: Datei vom Handy oder aus Drive; ist die Google-Anmeldung abgelaufen, neu anmelden und danach weitermachen (start.js)
+const SHARE_KEY="gshare";
+function shareLogin(d){
+  try{localStorage.setItem(SHARE_KEY,JSON.stringify({id:d.id,at:Date.now()}))}catch{}
+  toast("Google-Anmeldung wird erneuert …");connectDrive(true);
+}
+function takePendingShare(){
+  try{const t=JSON.parse(localStorage.getItem(SHARE_KEY)||"null");localStorage.removeItem(SHARE_KEY);return t&&Date.now()-t.at<300000?t.id:null}catch{return null}
+}
+async function shareDoc(d,again){
+  if(shareDoc.busy)return;shareDoc.busy=true;
+  try{
+    let blob=(d.fileId&&await dbGet("files",d.fileId).catch(()=>null))?.blob;
+    if(!blob){
+      if(!d.driveId)return toast("Die Datei fehlt auf diesem Handy und liegt noch nicht in Drive.");
+      if(!navigator.onLine)return toast("Keine Internetverbindung.");
+      const login=()=>again?toast("Anmeldung bei Google fehlgeschlagen."):shareLogin(d);// nach der Rückkehr nicht noch einmal anmelden
+      if(!tokenValid())return login();
+      toast("Brief wird geladen …");
+      try{blob=await (await gfetch(`${API}/${d.driveId}?alt=media`)).blob()}
+      catch(e){if(e?.code==="auth")return login();
+        return toast(e?.code==="gone"?"Die Datei ist in Drive nicht mehr vorhanden.":"Der Brief konnte nicht aus Drive geladen werden.")}
+    }
+    const file=new File([blob],d.name||fileName(d),{type:"application/pdf"}),title=d.subject||"Dokument";
+    try{await shareFiles([file],title)}
+    catch(err){if(err?.name==="AbortError")return;
+      // Android erlaubt das Teilen-Menü nur kurz nach dem Antippen: dann noch einmal antippen lassen
+      if(err?.name==="NotAllowedError")return shareReady(d,file,title);
+      toast("Teilen nicht möglich.")}
+  }finally{shareDoc.busy=false}
+}
+function shareReady(d,file,title){
+  S.edit={mode:"share",id:d.id,urls:[]};
+  sheet("Brief teilen",`<div class="sec"><div class="status">Der Brief ist geladen: ${esc(d.subject||d.sender||"Dokument")}</div><div id="edStatus" class="status"></div>
+    <div class="btnrow"><button type="button" class="btn primary" data-act="go">Jetzt teilen</button></div></div>`,BTN_X);
+  $("#scrim").addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b)return;
+    if(b.dataset.act==="close")return closeSheet();
+    if(b.dataset.act!=="go")return;
+    try{await shareFiles([file],title);openView(d.id)}catch(err){if(err?.name!=="AbortError")setStatus("Teilen nicht möglich.",true)}});
 }
 
 /* ================= Texterkennung: Qualität prüfen, bei Zeichensalat gedrehte Varianten versuchen ================= */

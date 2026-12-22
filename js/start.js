@@ -18,6 +18,8 @@
     toast(AUTH.error==="access_denied"?"Anmeldung abgebrochen":"Anmeldung bei Google fehlgeschlagen ("+AUTH.error+")");
   }
   if(AUTH?.token)toast("Mit Google Drive verbunden");
+  // Teilen fortsetzen, das wegen abgelaufener Anmeldung unterbrochen wurde
+  {const id=takePendingShare(),d=id&&AUTH?.token&&live().find(x=>x.id===id);if(d)openView(id).then(()=>shareDoc(d,true))}
   if(S.settings.driveLinked&&tokenValid())syncNow();
   document.addEventListener("visibilitychange",async()=>{
     if(document.visibilityState!=="visible")return;
