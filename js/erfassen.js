@@ -1,10 +1,6 @@
 // Erfassen, Ansicht, Löschen, Mehrfachauswahl, Teilen
 "use strict";
 /* ================= Erfassen ================= */
-async function startCapture(){
-  const r=await scanDocument("Brief erfassen");if(!r)return;
-  openNew(r);
-}
 function knownTags(){const m=new Map();for(const d of live())for(const t of d.tags||[])m.set(fold(t),t);return [...m.values()]}
 function knownSenders(){return [...new Set(live().map(d=>d.sender).filter(Boolean))]}
 function blankDoc(){return {id:uid(),createdAt:new Date().toISOString(),updatedAt:null,letterDate:"",sender:"",subject:"",category:"",tags:[],summary:"",ref:"",refLabel:"",deadline:"",deadlineKind:"",status:"neu",text:"",pages:0}}
@@ -18,7 +14,7 @@ async function openNew(input,opt={}){
   const th=first?await makeThumb(first):await pdfThumb(pdf);
   S.edit.thumb=th;if(th){const u=URL.createObjectURL(th);S.edit.urls.push(u);S.edit.thumbUrl=u}
   drawEditor();
-  runOcr(input);
+  if(S.edit?.doc===d)runOcr(input);
 }
 function openEdit(d){S.edit={mode:"edit",doc:structuredClone(d),urls:[],auto:false};drawEditor()}
 function drawEditor(){
@@ -54,9 +50,6 @@ function drawEditor(){
     ${E.mode==="edit"?vgSection(d,true):""}
     ${E.mode==="new"?`<div class="sec"><h3>Notiz</h3>
       ${field("Notiz","f_note",E.note,"text","",'placeholder="z. B. Einspruch geschickt" maxlength="300"')}</div>`:""}
-    <div class="sec"><details><summary class="status">Erkannter Text${d.text?` (${d.text.length} Zeichen)`:""}</summary>
-      <textarea id="f_text" class="mono" rows="10" style="margin-top:8px">${esc(d.text)}</textarea>
-      <div class="btnrow" style="margin-top:6px"><button type="button" class="btn" data-act="reparse">Felder neu aus dem Text lesen</button></div></details></div>
   `,`<button type="button" class="btn" data-act="cancel">Abbrechen</button><button type="button" class="btn primary" data-act="save">Speichern</button>`);
   $("#scrim").addEventListener("click",editorClick);
   $("#f_cat").addEventListener("change",e=>{readForm();E.newCat=e.target.value==="__new";drawEditor();if(E.newCat)$("#ncName")?.focus()});
@@ -71,7 +64,6 @@ function readForm(){
   d.ref=v("f_ref").trim();
   if(d.ref&&!d.refLabel)d.refLabel="Aktenzeichen";if(!d.ref)d.refLabel="";
   d.deadline=v("f_deadline");d.deadlineKind=v("f_dlkind").trim();d.summary=v("f_summary");S.edit.note=v("f_note").trim();S.edit.tagsOpen=!!$("#tagBox")?.open;
-  if($("#f_text"))d.text=v("f_text");
 }
 function addTagFromInput(){
   const inp=$("#tagIn");if(!inp)return;const t=inp.value.replace(/,/g," ").trim();if(!t)return;
@@ -92,9 +84,9 @@ function applyParsed(p,force){
 }
 function parseCtx(){return {today:today(),categories:S.settings.categories,senders:knownSenders(),tags:knownTags()}}
 async function runOcr(input){
-  const E=S.edit;E.ocrBusy=true;E.ocrMsg="Texterkennung startet … (beim ersten Mal etwas länger)";setStatus(E.ocrMsg);
+  const E=S.edit;E.ocrBusy=true;E.ocrMsg="Text wird gelesen …";setStatus(E.ocrMsg);
   let text="";
-  try{text=await readText(input)}catch(e){if(S.edit===E){E.ocrBusy=false;setStatus("Texterkennung nicht verfügbar (offline?). Bitte Felder selbst ausfüllen.",true)}return}
+  try{text=await readText(input,E.pdf)}catch(e){glog("Text nicht gelesen: "+(e?.message||e));if(S.edit===E){E.ocrBusy=false;setStatus("Google konnte den Text nicht lesen (kein Internet oder Anmeldung abgelaufen). Bitte Felder selbst ausfüllen.",true)}return}
   if(S.edit!==E)return;
   E.ocrBusy=false;
   readForm();E.doc.text=text.trim();if(input.ocrSrc)E.doc.ocrSrc=input.ocrSrc;
@@ -139,10 +131,9 @@ async function editorClick(e){
     case "tagdel":readForm();E.doc.tags.splice(+b.dataset.i,1);return drawEditor();
     case "tagadd":readForm();E.doc.tags.push(b.dataset.t);return drawEditor();
     case "resum":readForm();E.doc.summary=summaryFromFields(E.doc);return drawEditor();
-    case "reparse":{readForm();const p=Letter.parseLetter(E.doc.text,parseCtx());applyParsed(p,true);drawEditor();setStatus("Felder aus dem Text neu gelesen.");return}
     case "save":{
       addTagFromInput();readForm();const d=E.doc;
-      if(E.ocrBusy&&!confirm("Die Texterkennung läuft noch. Trotzdem speichern? Der Text fehlt dann für die Suche."))return;
+      if(E.ocrBusy&&!confirm("Google liest den Text noch. Trotzdem speichern? Der Text fehlt dann für die Suche."))return;
       if(!d.sender&&!d.subject){setStatus("Bitte mindestens Absender oder Betreff angeben.",true);return}
       if(!d.category){setStatus("Bitte eine Kategorie wählen.",true);$("#f_cat")?.focus();return}
       if(d.deadline&&!d.deadlineKind)d.deadlineKind="Frist";
@@ -212,7 +203,6 @@ async function openView(id){
     <div class="sec" id="notes">${notesHtml(d)}</div>
     ${(d.attachments||[]).length?`<div class="sec"><h3>Weitere Anhänge</h3>${d.attachments.map(a=>`<a class="btn link" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join("")}</div>`:""}
     ${u?`<div class="sec"><button type="button" class="zoomable" data-act="open" aria-label="Dokument öffnen"><img class="thumb" src="${u}" alt="Erste Seite"><span class="zl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>${d.driveId?"In Drive öffnen":"Vergrößern"}</span></button></div>`:""}
-    ${d.text?`<div class="sec"><details><summary class="status">Erkannter Text</summary><div class="rtext">${tidyHtml(d.text,"rtx")}</div><div class="btnrow" style="margin-top:8px"><button type="button" class="btn" data-act="copytext">Text kopieren</button></div></details></div>`:""}
     <div class="sec"><div class="btnrow"><button type="button" class="btn danger" data-act="del">Löschen</button></div></div>
     <nav class="ftb" id="viewBar" aria-label="Aktionen"><button type="button" class="main" data-act="open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Öffnen</span></button><button type="button" class="favb${d.fav?" on":""}" data-act="fav" aria-pressed="${!!d.fav}">${ICON_STAR}<span>Favorit</span></button><button type="button" data-act="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Teilen</span></button><button type="button" data-act="edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Bearbeiten</span></button></nav>
   `,BTN_X);
@@ -228,7 +218,6 @@ async function openView(id){
       case "close":return closeSheet();
       case "open":return openDoc(d);
       case "share":return shareDoc(d);
-      case "copytext":return copyText(tidyJoin(tidyText(d.text)));
       case "fav":return toggleFav(d.id,()=>{if(S.edit?.mode==="view"&&S.edit.id===d.id)openView(d.id)});
       case "edit":return openEdit(d);
       case "vgopen":return openView(b.dataset.id);

@@ -744,28 +744,44 @@ def test_vorgang(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-def test_text_ordnen(p):
-    print("Erkannten Text für die Anzeige ordnen")
-    raw = ("Musterwerke GmbH\nAktenzeichen:\nAZ-123\nTelefon\n0123 456\n\n\nSehr geehrter Herr Beispiel,\n"
-           "wir haben Ihre Unterlagen erhalten und werden diese in den nächsten\nTagen prüfen. Bitte haben Sie noch etwas Geduld mit der Bearbeitung.\n"
-           "Straßenreinigung\n\t1.857,84 EUR\n\t1.857,84 EUR\nMit freundlichen Grüßen\nIhre Musterwerke\nBankverbindung: Musterbank\n")
-    docs = [doc(1, text=raw, ocrSrc="google"), doc(2, text="Nur eine Zeile\nohne Anrede")]
-    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, docs)
-    r = pg.evaluate("tidyText(S.docs.find(d=>d.id==='d1').text)")
-    check(r["body"].startswith("Sehr geehrter") and r["body"].rstrip().endswith("Ihre Musterwerke"), "Brief von Anrede bis Gruß")
-    check("Aktenzeichen: AZ-123" in r["head"], "Feld mit Doppelpunkt in einer Zeile")
-    check("Straßenreinigung  1.857,84 EUR" in r["body"] and r["body"].count("1.857,84") == 1, "Betrag neben Bezeichnung, nicht doppelt")
-    check("Bankverbindung" in r["foot"], "Fußzeile getrennt")
-    check(pg.evaluate("tidyText('Nur eine Zeile\\nohne Anrede').all") == "Nur eine Zeile\nohne Anrede", "ohne Anrede: ganzer Text")
-    pg.evaluate("window._copied=null;copyText=t=>{window._copied=t}")
-    pg.click(".pcard[data-id=d1]"); pg.wait_for_timeout(700)
-    check(pg.locator(".rtext .rtx").count() >= 1, "Erkannter Text in der Brief-Ansicht geordnet")
-    pg.evaluate("document.querySelector('[data-act=copytext]').click()"); c = pg.evaluate("window._copied") or ""
-    check(c.startswith("Musterwerke GmbH") and "Bankverbindung" in c, "Kopieren in ursprünglicher Reihenfolge")
+def test_text_unsichtbar(p):
+    print("Texterkennung nur über Google, nichts davon sichtbar")
+    text = "Stadtwerke Duisburg AG\n\nDuisburg, 12.11.2026\n\nJahresabrechnung Strom\n\nSehr geehrter Herr Muster,\nbitte zahlen Sie bis zum 15.12.2026.\n"
+    up = []; fail = [False]
+    def extra(route, m, u, uq):
+        if m == "POST" and "upload/drive" in u and b"google-apps.document" in (route.request.post_data_buffer or b""):
+            if fail[0]: route.fulfill(status=400, body="x"); return True
+            up.append(u); route.fulfill(json={"id": "OCR9"}); return True
+        if m == "GET" and "/files/OCR9/export" in u: route.fulfill(body=text.encode(), headers={"content-type": "text/plain; charset=utf-8"}); return True
+    dr = FakeDrive(FOLDERS, extra); b, pg, errs = run(p, dr, [doc(1, text="Geheimwort Zebrastreifen im Brieftext")])
+    pg.evaluate("openView('d1')"); pg.wait_for_timeout(600)
+    check("Zebrastreifen" not in pg.inner_html("#scrim") and "Erkannter Text" not in pg.inner_text("#scrim"), "Ansicht ohne erkannten Text")
+    pg.click("#viewBar [data-act=edit]"); pg.wait_for_timeout(300)
+    check(pg.locator("#f_text,[data-act=reparse],[data-act=copytext]").count() == 0, "Formular ohne Textfeld")
+    pg.fill("#f_subject", "Neu"); pg.click("[data-act=save]"); pg.wait_for_timeout(500)
+    check("Zebrastreifen" in pg.evaluate("S.docs[0].text"), "Bearbeiten behält den Text")
+    pg.fill("#q", "zebrastreifen"); pg.wait_for_timeout(400); check(pg.locator("#list .card").count() == 1, "Suche findet den Text weiter"); pg.click("#qClear")
+    new = "openNew({file:new File(['%PDF-1.4 x'],'a.pdf',{type:'application/pdf'})})"
+    pg.evaluate(new); pg.wait_for_timeout(2500)
+    check(len(up) == 1 and "ocrLanguage=de" in up[0], "PDF vom Handy: Google liest es")
+    check("Stadtwerke" in pg.input_value("#f_sender") and pg.input_value("#f_deadline") == "2026-12-15", "Felder ausgefüllt")
+    check(dr.files.get("OCR9", {}).get("trashed") is True, "Kopie im Papierkorb")
+    pg.evaluate("closeSheet()"); fail[0] = True; pg.evaluate(new); pg.wait_for_timeout(2500)
+    check("selbst ausfüllen" in pg.inner_text("#edStatus"), "Google liest nicht: Hinweis")
+    pg.fill("#f_sender", "Von Hand"); pg.select_option("#f_cat", "Steuern"); pg.click("[data-act=save]"); pg.wait_for_timeout(700)
+    check(pg.evaluate("S.docs.some(d=>d.sender==='Von Hand')"), "trotzdem speicherbar")
+    check(not any("tesseract" in c for c in dr.calls), "keine Texterkennung auf dem Handy geladen")
+    # Geteiltes Foto: Ränder, dann PDF; alle drei Darstellungen
+    pg.evaluate("closeSheet()"); fail[0] = False; up.clear()
+    for mode in ("color", "orig", "bw"):
+        pg.evaluate("""async()=>{const c=document.createElement('canvas');c.width=600;c.height=800;const g=c.getContext('2d');g.fillStyle='#333';g.fillRect(0,0,600,800);g.fillStyle='#eee';g.fillRect(60,60,480,680);
+          const f=new File([await new Promise(r=>c.toBlob(r,'image/jpeg'))],'f.jpg',{type:'image/jpeg'});takeIncoming(f)}"""); pg.wait_for_timeout(700)
+        pg.click("[data-mode=%s]" % mode); pg.click("[data-act=scanok]"); pg.wait_for_timeout(1500); pg.click("[data-act=scandone]"); pg.wait_for_timeout(1500)
+        check(pg.locator(".sheet img.thumb").count() == 1 and "Stadtwerke" in pg.input_value("#f_sender"), "Foto (%s) wird erfasst" % mode); pg.evaluate("closeSheet()")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_ordnen, test_vorgang, test_teilen, test_notizen]
+TESTS = [test_start_kacheln, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

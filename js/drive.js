@@ -89,10 +89,10 @@ const cleanName=s=>String(s||"").replace(/[\\/:*?"<>|#%]+/g," ").replace(/\s+/g,
 const folderName=c=>String(c||"Sonstiges").replace(/\//g,"-").replace(/[\\:*?"<>|#%]+/g," ").trim();
 function fileName(d){return [docDate(d),cleanName(d.sender||"Absender"),cleanName(d.subject||"Brief")].join("_")+".pdf"}
 const wantedFolder=d=>ensurePath([folderName(d.category),docDate(d).slice(0,4)]);
-async function uploadMultipart(meta,blob,fileId){
+async function uploadMultipart(meta,blob,fileId,extra=""){
   const b="b"+uid();
   const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${blob.type||"application/octet-stream"}\r\n\r\n`,blob,`\r\n--${b}--`]);
-  const url=fileId?`${UPLOAD}/${fileId}?uploadType=multipart&fields=id,webViewLink,md5Checksum`:`${UPLOAD}?uploadType=multipart&fields=id,webViewLink,md5Checksum`;
+  const url=fileId?`${UPLOAD}/${fileId}?uploadType=multipart&fields=id,webViewLink,md5Checksum`:`${UPLOAD}?uploadType=multipart&fields=id,webViewLink,md5Checksum${extra}`;
   return (await gfetch(url,{method:fileId?"PATCH":"POST",headers:{"Content-Type":`multipart/related; boundary=${b}`},body})).json();
 }
 // Schneller Prüfwert (FNV-1a), um unveränderte Index-Daten nicht erneut hochzuladen
@@ -355,8 +355,17 @@ async function driveOcr(id){
   const app=S.settings.driveAppId;
   const c=await (await gfetch(`${API}/${id}/copy?fields=id&ocrLanguage=de`,{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({name:"_Texterkennung (wird entfernt)",mimeType:"application/vnd.google-apps.document",...(app?{parents:[app]}:{})})})).json();
-  try{return (await (await gfetch(`${API}/${c.id}/export?mimeType=text/plain`)).text()).replace(/^\ufeff/,"")}
-  finally{gfetch(`${API}/${c.id}?fields=id`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})}).catch(()=>glog("Kopie der Texterkennung nicht entfernt"))}
+  return ocrTake(c.id);
+}
+// PDF, das noch nicht in Drive liegt: gleich als Google-Dokument hochladen
+async function driveOcrFile(pdf){
+  const app=S.settings.driveAppId;
+  const c=await uploadMultipart({name:"_Texterkennung (wird entfernt)",mimeType:"application/vnd.google-apps.document",...(app?{parents:[app]}:{})},pdf,null,"&ocrLanguage=de");
+  return ocrTake(c.id);
+}
+async function ocrTake(id){
+  try{return (await (await gfetch(`${API}/${id}/export?mimeType=text/plain`)).text()).replace(/^\ufeff/,"")}
+  finally{gfetch(`${API}/${id}?fields=id`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})}).catch(()=>glog("Kopie der Texterkennung nicht entfernt"))}
 }
 // Altbestand: Text aller Briefe einmal von Google neu lesen; nur leere Felder ergänzen, Korrekturen bleiben
 async function rereadAll(){

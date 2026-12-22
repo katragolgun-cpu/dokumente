@@ -20,13 +20,6 @@ function field(label,id,val,type="text",cls="",extra=""){
   return `<label class="f ${cls}">${label}<input id="${id}" type="${type}" value="${esc(val??"")}" ${extra}></label>`;
 }
 async function storeFile(blob,name){const id=uid();await dbPut("files",{id,blob,name,type:blob.type});return id}
-async function shrink(file,max,q){
-  if(!file.type.startsWith("image/"))return file;
-  try{const bmp=await createImageBitmap(file);const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));
-    const cv=document.createElement("canvas");cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
-    cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
-    return await new Promise(res=>cv.toBlob(b=>res(b||file),"image/jpeg",q));}catch{return file}
-}
 async function makeThumb(img){
   try{const bmp=await createImageBitmap(img);const sc=Math.min(1,560/Math.max(bmp.width,bmp.height));
     const cv=document.createElement("canvas");cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
@@ -88,30 +81,7 @@ function shareReady(d,file,title){
     try{await shareFiles([file],title);openView(d.id)}catch(err){if(err?.name!=="AbortError")setStatus("Teilen nicht möglich.",true)}});
 }
 
-/* ================= Texterkennung: Qualität prüfen, bei Zeichensalat gedrehte Varianten versuchen ================= */
 const isImg=f=>/^image\//.test(f.type||"")||/\.(png|jpe?g|webp|heic|gif|bmp)$/i.test(f.name||"");
-// Anteil echter Wörter: Buchstabenfolgen ab 3 Zeichen mit Vokal, an allen Textstücken
-function ocrQuality(t){
-  const toks=String(t||"").split(/\s+/).filter(x=>x.length>=2);if(toks.length<5)return 0;
-  const good=toks.filter(x=>/^[(„"]?[A-Za-zÄÖÜäöüß][a-zäöüß-]{2,}[.,:;)"“]?$/.test(x)&&/[aeiouäöüy]/i.test(x)).length;
-  return good/toks.length;
-}
-async function rotateBlob(blob,deg){
-  const bmp=await createImageBitmap(blob);const sw=deg%180!==0;
-  const cv=document.createElement("canvas");cv.width=sw?bmp.height:bmp.width;cv.height=sw?bmp.width:bmp.height;
-  const g=cv.getContext("2d");g.translate(cv.width/2,cv.height/2);g.rotate(deg*Math.PI/180);g.drawImage(bmp,-bmp.width/2,-bmp.height/2);
-  return await new Promise(r=>cv.toBlob(r,"image/png"));
-}
-async function ocrBest(img){
-  let best={t:await tessRec(img)};best.q=ocrQuality(best.t);
-  if(best.q>=0.45)return best.t;
-  for(const deg of [90,270,180]){
-    setStatus?.(`Text schlecht lesbar – versuche gedrehtes Bild (${deg}°) …`);
-    try{const t=await tessRec(await rotateBlob(img,deg)),q=ocrQuality(t);if(q>best.q)best={t,q};if(q>=0.6)break}catch{}
-  }
-  return best.t;
-}
-
 /* ================= Großansicht (Vorschau beim Verarbeiten und Briefe nur auf dem Handy; gespeicherte Briefe öffnen in Drive) ================= */
 const V={zoom:1,urls:[],open:false,pages:[]};
 async function docBlob(d){
@@ -147,39 +117,6 @@ function viewerZoom(z,keepCenter=true){
   const cx=(sc.scrollLeft+sc.clientWidth/2)/sc.scrollWidth,cy=(sc.scrollTop+sc.clientHeight/2)/sc.scrollHeight;
   V.zoom=z;applyZoom();
   if(keepCenter){sc.scrollLeft=cx*sc.scrollWidth-sc.clientWidth/2;sc.scrollTop=cy*sc.scrollHeight-sc.clientHeight/2}
-}
-// Erkannten Text für die Anzeige ordnen: aufräumen und in Briefkopf / Brief / Fußzeile teilen (gespeicherter Text bleibt roh)
-function tidyText(t){
-  const L=String(t||"").replace(/\r/g,"").split("\n").map(l=>l.replace(/[\t  ]+/g," ").trim()
-    .replace(/([a-zäöüß])- (?!(?:und|oder|bzw|sowie|bis)\b)([a-zäöüß])/g,"$1$2"));
-  const amt=/^-?\d[\d.]*,\d{2} ?(EUR|€)?$/,out=[];
-  for(const l of L){
-    const n=out.length,prev=n?out[n-1]:"";
-    if(!l){if(n&&prev!=="")out.push("");continue}
-    if(prev){
-      if(amt.test(l)&&prev.endsWith(l))continue; // Betrag doppelt (Tabelle)
-      if(/[a-zäöüß]-$/.test(prev)&&/^[a-zäöüß]/.test(l)){out[n-1]=prev.slice(0,-1)+l;continue} // Trennstrich am Zeilenende
-      if(/^[^:]{1,40}:$/.test(prev)&&l.length<=80&&!/:$/.test(l)){out[n-1]=prev+" "+l;continue} // „Aktenzeichen:“ + Wert
-      if(amt.test(l)&&/[A-Za-zÄÖÜäöüß]/.test(prev)&&!/\d,\d{2}/.test(prev)&&prev.length<=60){out[n-1]=prev+"  "+l;continue} // Bezeichnung + Betrag
-      if(prev.length>=45&&!/[.!?:;]$/.test(prev)&&/^[a-zäöüß]/.test(l)){out[n-1]=prev+" "+l;continue} // Satz läuft weiter
-    }
-    out.push(l);
-  }
-  while(out.length&&out[out.length-1]==="")out.pop();
-  const a=out.findIndex(l=>/^(Sehr geehrte|Guten Tag|Hallo|Liebe[r]? )/.test(l));
-  if(a<0)return {all:out.join("\n")};
-  let e=out.findIndex((l,i)=>i>a&&/^(Mit freundlichen Grüßen|Mit freundlichem Gruß|Freundliche Grüße|Viele Grüße|Beste Grüße|Herzliche Grüße|Hochachtungsvoll)/i.test(l));
-  if(e<0)e=out.length-1;else{let k=e+1;while(k<out.length&&!out[k])k++;if(k<out.length&&out[k].length<=60)e=k}
-  const j=x=>x.join("\n").replace(/^\n+|\n+$/g,"");
-  return {head:j(out.slice(0,a)),body:j(out.slice(a,e+1)),foot:j(out.slice(e+1))};
-}
-function tidyJoin(r){return r.all??[r.head,r.body,r.foot].filter(Boolean).join("\n\n")}
-// Geordneter Text als HTML: Brief offen, Briefkopf und Fußzeile zum Aufklappen
-function tidyHtml(t,cls){
-  const r=tidyText(t),box=x=>`<div class="${cls}">${esc(x)}</div>`;
-  if(r.all!==undefined)return box(r.all);
-  const part=(title,x)=>x?`<details class="tpart"><summary><h3>${title}</h3></summary>${box(x)}</details>`:"";
-  return box(r.body)+part("Briefkopf und Angaben",r.head)+part("Fußzeile",r.foot);
 }
 function applyZoom(){
   const sc=$("#vScroll");if(!sc)return;const w=sc.clientWidth-20;

@@ -1,32 +1,7 @@
-// Texterkennung, Scanner, PDF
+// Scanner für geteilte Fotos, Text holen (Google), PDF
 "use strict";
-/* ================= Texterkennung und Scanner (aus der Arztrechnungen-App) ================= */
-const TESS="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
-let tessWorker=null;
-function loadScript(src){return new Promise((res,rej)=>{if(window.Tesseract)return res();const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("load"));document.head.appendChild(s)})}
-async function ensureTess(){
-  await loadScript(TESS);
-  if(!tessWorker)tessWorker=await Tesseract.createWorker("deu",1,{logger:m=>{if(m.status==="recognizing text")setStatus(`Wird gelesen … ${Math.round(m.progress*100)} %`)}});
-}
+/* ================= Scanner (aus der Arztrechnungen-App) ================= */
 function loadLib(src,test){return new Promise((res,rej)=>{if(test())return res();const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("load"));document.head.appendChild(s)})}
-async function prepareForOcr(file){
-  try{
-    const bmp=await createImageBitmap(file);const sc=Math.min(1,2600/Math.max(bmp.width,bmp.height));
-    const w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc);
-    const cv=document.createElement("canvas");cv.width=w;cv.height=h;const ctx=cv.getContext("2d",{willReadFrequently:true});
-    ctx.drawImage(bmp,0,0,w,h);
-    const bg=document.createElement("canvas");bg.width=w;bg.height=h;const bx=bg.getContext("2d",{willReadFrequently:true});
-    bx.filter=`blur(${Math.round(Math.max(w,h)/80)}px)`;bx.drawImage(cv,0,0);
-    const a=ctx.getImageData(0,0,w,h),b=bx.getImageData(0,0,w,h),d=a.data,e=b.data;
-    if(e[0]===d[0]&&e[1]===d[1]&&e[w*4*Math.floor(h/2)]===d[w*4*Math.floor(h/2)]){} // Weichzeichnen evtl. nicht unterstützt
-    for(let i=0;i<d.length;i+=4){
-      const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2],bgv=Math.max(1,0.299*e[i]+0.587*e[i+1]+0.114*e[i+2]);
-      const v=Math.min(255,g/bgv*255);d[i]=d[i+1]=d[i+2]=v;
-    }
-    ctx.putImageData(a,0,0);
-    return await new Promise(r=>cv.toBlob(x=>r(x||file),"image/png"));
-  }catch{return shrink(file,2000,0.9)}
-}
 // Liefert {pdf, images:[Blob], file?} oder null (abgebrochen). Datei-Auswahl (z. B. PDF) wird unverändert durchgereicht.
 function scanDocument(title){
   return new Promise(resolve=>{
@@ -193,13 +168,12 @@ function drawScanEdit(){
     if(act==="scanmode"){SC.mode=b.dataset.mode;$("#scrim").querySelectorAll("[data-act=scanmode]").forEach(x=>x.setAttribute("aria-pressed",x===b));return}
     if(act==="scanok"){b.disabled=true;b.textContent="Wird aufbereitet …";await new Promise(r=>setTimeout(r,30));
       const warped=warpQuad(cur.src,cur.quad),mode=SC.mode||"color";
-      // PDF-Bild nach gewähltem Modus; Texterkennung immer mit S/W-Aufbereitung (liest am besten)
-      const out=mode==="bw"?warped:mode==="orig"?cloneCanvas(warped):brightenColor(cloneCanvas(warped));
-      const ocrBlob=await new Promise(r=>enhanceScan(warped).toBlob(r,"image/jpeg",0.9));
+      // PDF-Bild nach gewähltem Modus
+      const out=mode==="bw"?enhanceScan(warped):mode==="orig"?warped:brightenColor(warped);
       const ps=Math.min(1,2200/Math.max(out.width,out.height)),pw=Math.round(out.width*ps),ph=Math.round(out.height*ps);
       const small=document.createElement("canvas");small.width=pw;small.height=ph;small.getContext("2d").drawImage(out,0,0,pw,ph);
       const blob=await new Promise(r=>small.toBlob(r,"image/jpeg",0.88));
-      SC.pages.push({blob,ocrBlob,w:pw,h:ph,url:URL.createObjectURL(blob)});SC.cur=null;drawScanStart()}
+      SC.pages.push({blob,w:pw,h:ph,url:URL.createObjectURL(blob)});SC.cur=null;drawScanStart()}
   });
 }
 // Perspektive entzerren (Quadrat -> Viereck, Heckbert), bilinear abtasten
@@ -219,7 +193,6 @@ function warpQuad(src,quad){
     for(let ch=0;ch<3;ch++){o[t+ch]=(sd[p+ch]*(1-fx)+sd[p+4+ch]*fx)*(1-fy)+(sd[q+ch]*(1-fx)+sd[q+4+ch]*fx)*fy}o[t+3]=255}}
   oc.putImageData(od,0,0);return out;
 }
-function cloneCanvas(cv){const c=document.createElement("canvas");c.width=cv.width;c.height=cv.height;c.getContext("2d").drawImage(cv,0,0);return c}
 // Farbe aufgehellt: Weiß- und Schwarzpunkt aus der Helligkeitsverteilung (Perzentile), Farben und Grauflächen bleiben erhalten
 function brightenColor(cv){
   const w=cv.width,h=cv.height,ctx=cv.getContext("2d",{willReadFrequently:true}),a=ctx.getImageData(0,0,w,h),d=a.data;
@@ -246,52 +219,34 @@ function enhanceScan(cv){
 async function finishScanPdf(){
   const SC=S.scan;const pages=[];
   for(const p of SC.pages)pages.push({jpg:new Uint8Array(await p.blob.arrayBuffer()),w:p.w,h:p.h});
-  const pdf=jpegsToPdf(pages);const images=SC.pages.map(p=>p.ocrBlob||p.blob);
+  const pdf=jpegsToPdf(pages);const images=SC.pages.map(p=>p.blob);
   SC.pages.forEach(p=>URL.revokeObjectURL(p.url));
   scanFinish({pdf,images});
 }
-// Texterkennung für Scan-Ergebnis (Bilder sind schon aufbereitet) oder Datei
-async function readText(input){
-  // Scan aus dem Drive-Eingang: Text zuerst von Google lesen lassen, bei Fehler oder zu wenig Text auf dem Handy
-  if(input.driveId&&tokenValid()){
-    const msg=t=>{if(S.edit)S.edit.ocrMsg=t;setStatus(t)};
-    try{msg("Text wird von Google gelesen …");const t=await driveOcr(input.driveId);if(t.replace(/\s/g,"").length>=40){input.ocrSrc="google";return t}glog("Google-Texterkennung: zu wenig Text")}
-    catch(e){glog("Google-Texterkennung fehlgeschlagen: "+(e.message||e))}
-    msg("Texterkennung auf dem Handy …")}
-  if(input.images){await ensureTess();let t="";for(const im of input.images)t+=(await ocrBest(im))+"\n";return t}
-  return docText(input.file||input);
-}
-
+// Text eines Briefs: Google Drive liest ihn (seit v55 keine Texterkennung mehr auf dem Handy).
+// Ein PDF vom Handy mit eigenem Text (kein Scan) wird direkt gelesen. Fehler = Felder selbst ausfüllen
 const PDFJS="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
-// Texterkennung eines Bildes; Wörter mit Position werden für Ausschnitte (Ampel) gesammelt
-async function tessRec(img){
-  let res;try{res=await tessWorker.recognize(img,{},{text:true,blocks:true})}catch{res=await tessWorker.recognize(img)}
-  const d=res?.data||{};
-  if(S.ocrCap){let words=d.words;if(!words?.length&&d.blocks)words=d.blocks.flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[])));
-    S.ocrCap.push({img,words:(words||[]).map(w=>({text:w.text||"",b:w.bbox}))})}
-  return d.text||"";
+const enoughText=t=>t.replace(/\s/g,"").length>=40;
+async function readText(input,pdf){
+  if(!input.driveId){const t=await pdfText(pdf).catch(()=>"");if(enoughText(t))return t}
+  if(!tokenValid())throw new Error("keine Google-Anmeldung");
+  if(S.edit)S.edit.ocrMsg="Text wird von Google gelesen …";setStatus("Text wird von Google gelesen …");
+  const t=input.driveId?await driveOcr(input.driveId):await driveOcrFile(pdf);
+  if(enoughText(t))input.ocrSrc="google";else glog("Google-Texterkennung: zu wenig Text");
+  return t;
 }
-async function docText(file){
-  if(file.type==="application/pdf"||/\.pdf$/i.test(file.name||"")){
-    await loadLib(PDFJS,()=>!!window.pdfjsLib);
-    pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
-    const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-    let text="";const pages=Math.min(pdf.numPages,12);
-    for(let p=1;p<=pages;p++){
-      const page=await pdf.getPage(p);const tc=await page.getTextContent();
-      // Textstücke zu Zeilen zusammensetzen (gleiche Höhe)
-      const rows=new Map();for(const it of tc.items){const y=Math.round(it.transform[5]);const r=rows.get(y)||[];r.push([it.transform[4],it.str]);rows.set(y,r)}
-      let pt=[...rows.entries()].sort((a,b)=>b[0]-a[0]).map(([,r])=>r.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(" ")).join("\n");
-      if(pt.replace(/\s/g,"").length<40){ // gescanntes PDF: Seite als Bild lesen
-        const vp=page.getViewport({scale:2.2});const cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;
-        await page.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
-        await ensureTess();const bl=await prepareForOcr(await new Promise(r=>cv.toBlob(r,"image/png")));pt=await tessRec(bl);
-      }
-      text+=pt+"\n";
-    }
-    return text;
+async function pdfText(file){
+  await loadLib(PDFJS,()=>!!window.pdfjsLib);
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  let text="";const pages=Math.min(pdf.numPages,12);
+  for(let p=1;p<=pages;p++){
+    const tc=await (await pdf.getPage(p)).getTextContent();
+    // Textstücke zu Zeilen zusammensetzen (gleiche Höhe)
+    const rows=new Map();for(const it of tc.items){const y=Math.round(it.transform[5]);const r=rows.get(y)||[];r.push([it.transform[4],it.str]);rows.set(y,r)}
+    text+=[...rows.entries()].sort((a,b)=>b[0]-a[0]).map(([,r])=>r.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(" ")).join("\n")+"\n";
   }
-  await ensureTess();return await ocrBest(await prepareForOcr(file));
+  return text;
 }
 async function toPdf(blob){
   if(blob.type==="application/pdf")return blob;

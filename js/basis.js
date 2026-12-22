@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v54";
+const APP_VERSION="v55";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -45,12 +45,6 @@ const dfmt=s=>{if(!s)return "";const [y,m,d]=s.split("-");return d+"."+m+"."+y};
 const days=(a,b)=>Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/864e5);
 const eur=n=>(+n||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
 const fold=Letter.fold;
-async function copyText(t){
-  try{await navigator.clipboard.writeText(t);return toast("Text kopiert")}catch{}
-  const a=document.createElement("textarea");a.value=t;a.setAttribute("readonly","");a.style.cssText="position:fixed;top:0;left:0;opacity:0";
-  document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();
-  toast(ok?"Text kopiert":"Kopieren nicht möglich");
-}
 // Snackbar unten; optional mit Aktion, z. B. toast("Erledigt",{label:"Rückgängig",fn:()=>…})
 function toast(msg,act){const t=$("#toast");t.textContent=msg;
   if(act){const b=document.createElement("button");b.type="button";b.className="tact";b.textContent=act.label;
