@@ -848,7 +848,24 @@ def test_text_unsichtbar(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_startseite, test_offline, test_neu_anmelden, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen]
+def test_querformat(p):
+    print("Querformat")
+    mf = json.load(open(os.path.join(ROOT, "manifest.webmanifest")))
+    check("orientation" not in mf, "Manifest sperrt die Ausrichtung nicht")
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, [doc(i) for i in range(1, 7)])
+    breit = lambda: pg.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    pg.set_viewport_size({"width": 844, "height": 390}); pg.wait_for_timeout(400)
+    check(breit() and pg.locator(".pcard").count() == 3, "Startseite quer ohne seitliches Scrollen")
+    pg.evaluate("openView('d1')"); pg.wait_for_timeout(500)
+    bx = pg.locator("#viewBar").bounding_box(); check(breit() and bx["y"] + bx["height"] <= 391, "Brief quer, Leiste sichtbar")
+    pg.evaluate("closeSheet()"); pg.wait_for_timeout(400)
+    pg.click(".card >> nth=0 >> [data-more]"); pg.wait_for_timeout(400); pg.click(".mi[data-act=edit]"); pg.wait_for_timeout(400)
+    pg.fill("#f_subject", "Neu"); pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(400)
+    check(pg.input_value("#f_subject") == "Neu", "Drehen behält Eingaben im Formular")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
+TESTS = [test_startseite, test_offline, test_neu_anmelden, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_querformat]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test
