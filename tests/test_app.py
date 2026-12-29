@@ -932,6 +932,31 @@ def test_name_und_logo(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_neue_version(p):
+    print("Neue Version: Hinweis und Laden, mit echtem Service Worker")
+    import shutil, tempfile
+    d = tempfile.mkdtemp(); ziel = os.path.join(d, "app")
+    shutil.copytree(ROOT, ziel, ignore=shutil.ignore_patterns(".git", "tests"))
+    class Still(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Still, directory=ziel)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    U = "http://127.0.0.1:%d/" % srv.server_address[1]
+    b = p.chromium.launch(); c = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True); pg = c.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(U); pg.wait_for_timeout(1500); pg.evaluate("async d=>{await dbPut('docs',d)}", doc(1)); pg.reload(); pg.wait_for_timeout(1500)
+    alt = pg.evaluate("APP_VERSION"); neu = "v%d" % (int(alt[1:]) + 1)
+    check(pg.is_hidden("#neuBar") and pg.evaluate("!!navigator.serviceWorker.controller"), "gleiche Version: kein Hinweis")
+    for f in ("index.html", "sw.js", "js/basis.js"):
+        q = os.path.join(ziel, f); s = open(q).read().replace(alt, neu); open(q, "w").write(s)
+    zeig = "checkVersion.at=0;document.dispatchEvent(new Event('visibilitychange'))"
+    c.set_offline(True); pg.evaluate(zeig); pg.wait_for_timeout(500); check(pg.is_hidden("#neuBar"), "ohne Netz: kein Hinweis, kein Fehler"); c.set_offline(False)
+    pg.evaluate(zeig); pg.wait_for_timeout(800); check(pg.is_visible("#neuBar") and pg.evaluate("APP_VERSION") == alt, "beim Zurückkehren: Hinweis auf neue Version")
+    if os.environ.get("BILD"): pg.screenshot(path=os.environ["BILD"])
+    pg.click("#btnNeu"); pg.wait_for_timeout(4000)
+    check(pg.evaluate("APP_VERSION") == neu and pg.is_hidden("#neuBar") and pg.locator(".pcard").count() == 1, "ein Tipp lädt die neue Version, Briefe sind da")
+    c.set_offline(True); pg.reload(); pg.wait_for_timeout(1500); check(pg.evaluate("APP_VERSION") == neu and pg.locator(".pcard").count() == 1, "neue Version startet danach auch offline")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close(); srv.shutdown(); shutil.rmtree(d, ignore_errors=True)
+
 def test_querformat(p):
     print("Querformat")
     mf = json.load(open(os.path.join(ROOT, "manifest.webmanifest")))
@@ -950,7 +975,7 @@ def test_querformat(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_laempchen, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_name_und_logo, test_querformat]
+TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_laempchen, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_name_und_logo, test_neue_version, test_querformat]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

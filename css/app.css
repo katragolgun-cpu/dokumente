@@ -350,6 +350,10 @@ details summary{cursor:pointer}
 select{padding-left:0}
 .card.sel{margin:0 -10px;padding:0 10px}
 
+/* Hinweis auf eine neue Version (v66) */
+.neu{display:flex;align-items:center;gap:12px;margin-top:6px;padding:8px 8px 8px 18px;border-radius:14px;background:#fff;font-weight:600}
+.neu span{flex:1}
+
 /* Schubladen (v65) */
 h2,h3,.dy,.grp .gn{font-family:var(--f-kopf)!important;font-weight:600!important}
 .hh{margin:14px 0 10px;font-size:18px;line-height:1.3}

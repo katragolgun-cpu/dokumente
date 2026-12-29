@@ -1,5 +1,5 @@
 // Offline-Unterstützung: App-Dateien und PDF-Bibliotheken werden zwischengespeichert.
-const VERSION = "v65";
+const VERSION = "v66";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 // Mit Versionsnummer in der Adresse: Seite und Skripte passen so immer zusammen, auch direkt nach einem Update
@@ -37,6 +37,8 @@ self.addEventListener("fetch", e => {
   }
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // Versionsprüfung der App (checkVersion): immer aus dem Netz, nie zwischenspeichern
+  if (url.origin === location.origin && url.pathname.endsWith("/sw.js")) return;
   // Testversion unter /test/ nicht anfassen
   if (url.pathname.includes("/test/")) return;
 

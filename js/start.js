@@ -1,5 +1,23 @@
 // Start
 "use strict";
+/* ================= Neue Version (v66) ================= */
+// Beim Öffnen und Zurückkehren nachsehen, ob online eine neuere Version liegt; dann Hinweis mit Knopf „Laden“
+const versNr=v=>+String(v).replace(/\D/g,"")||0;
+async function checkVersion(){
+  if(!navigator.onLine||!$("#neuBar").hidden||Date.now()-(checkVersion.at||0)<30000)return;checkVersion.at=Date.now();
+  try{const r=await fetch("sw.js?pruefen="+Date.now(),{cache:"no-store"});if(!r.ok)return;
+    const m=(await r.text()).match(/VERSION\s*=\s*"(v\d+)"/);if(m&&versNr(m[1])>versNr(APP_VERSION))$("#neuBar").hidden=false}catch{}
+}
+async function loadVersion(){
+  const b=$("#btnNeu");b.disabled=true;b.textContent="Wird geladen …";
+  try{ // erst den neuen Service Worker fertig einrichten lassen (höchstens 10 Sekunden), dann neu laden
+    const reg=await navigator.serviceWorker?.getRegistration();
+    if(reg){const fertig=new Promise(z=>navigator.serviceWorker.addEventListener("controllerchange",z,{once:true}));
+      await reg.update();if(reg.installing||reg.waiting)await Promise.race([fertig,new Promise(z=>setTimeout(z,10000))])}
+  }catch{}
+  HIST.leave=true;location.reload();
+}
+$("#btnNeu").addEventListener("click",loadVersion);
 /* ================= Start ================= */
 (async()=>{
   try{localStorage.removeItem("ansicht")}catch{} // Umschalter aus v57
@@ -30,11 +48,12 @@
   document.addEventListener("visibilitychange",async()=>{
     if(document.visibilityState!=="visible")return;
     try{const t=JSON.parse(localStorage.getItem("gtok")||"null");if(t&&t.exp>Date.now()&&t.token!==G.token){G.token=t.token;G.exp=t.exp}}catch{}
-    updateChip();render();
+    updateChip();render();checkVersion();
     if(S.settings.driveLinked&&tokenValid()&&(G.dirty||!G.last||Date.now()-G.last>60000))syncNow();
     else autoLogin();
   });
   try{await navigator.storage?.persist?.()}catch{}
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  checkVersion();
   if(!AUTH?.error&&!new URLSearchParams(location.search).has("share"))autoLogin();
 })();
