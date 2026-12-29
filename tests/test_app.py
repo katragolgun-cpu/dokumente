@@ -908,9 +908,15 @@ def test_name_und_logo(p):
     dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, [doc(i) for i in range(1, 6)])
     check(pg.title() == "Schrank" and pg.inner_text("#top h1").strip() == "Schrank" and pg.is_visible("#top .logo"), "Kopf der App: Logo und Name")
     pg.set_viewport_size({"width": 360, "height": 780}); pg.wait_for_timeout(300)
-    h, s = pg.locator("#top h1 span").bounding_box(), pg.locator("#btnSearch").bounding_box()
-    check(h["x"] + h["width"] <= s["x"] and pg.evaluate("document.documentElement.scrollWidth<=innerWidth"), "passt auf schmale Handys")
+    bx = lambda q: pg.locator(q).bounding_box(); g, n, l, s, f = bx("#btnSettings"), bx("#top h1"), bx("#btnLamp"), bx("#btnSearch"), bx("#btnFilter")
+    lo, na = bx("#top .logo"), bx("#top h1 span"); mitte = (lo["x"] + na["x"] + na["width"]) / 2
+    check(g["x"] < lo["x"] and na["x"] + na["width"] < l["x"] and abs(mitte - 180) < 3, "Zahnrad links, Name mittig, Lämpchen rechts")
+    check(s["y"] >= n["y"] + n["height"] and s["x"] + s["width"] <= f["x"] and pg.evaluate("document.documentElement.scrollWidth<=innerWidth"), "Suchfeld und Filter darunter, passt auf schmale Handys")
+    check(pg.evaluate("document.fonts.ready.then(()=>[...document.fonts].some(f=>f.family==='Poppins'&&f.status==='loaded'))"), "Schrift geladen")
     if os.environ.get("BILD"): pg.screenshot(path=os.environ["BILD"])
+    pg.evaluate("document.querySelector('.wrap').style.minHeight='3000px';window.scrollTo(0,900)"); pg.wait_for_timeout(300)
+    check(bx("#btnLamp")["y"] < 0 and 0 <= bx("#btnSearch")["y"] < 20, "beim Scrollen bleibt nur die Suchzeile stehen")
+    pg.click("#btnSearch"); pg.wait_for_timeout(300); check(pg.is_visible("#q") and bx("#q")["y"] >= 0, "Suche öffnet sich auch gescrollt sichtbar")
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 

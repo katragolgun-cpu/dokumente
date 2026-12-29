@@ -40,10 +40,18 @@ body{background:var(--page);color:var(--on-surface);font-family:var(--f-ui);font
 .num{font-variant-numeric:tabular-nums}
 
 /* Kopf: Titel und Suche, Filter, Einstellungen; beim Suchen tritt das Suchfeld an seine Stelle */
-.apphead{position:sticky;top:0;z-index:6;background:var(--page);margin:0 -4px;padding:env(safe-area-inset-top,0px) 4px 0}
-header.top{display:flex;align-items:center;height:60px;margin-right:-10px}
-header.top .logo{width:34px;height:34px;flex:none}
-header.top h1{display:flex;align-items:center;gap:10px;flex:1;font-size:24px;line-height:1.2;margin:0;font-weight:700;letter-spacing:-.01em}
+/* Zwei Zeilen (v64): Name mittig mit Zahnrad links und Lämpchen rechts, darunter Suchfeld und Filter. Beim Scrollen bleibt nur die Suchzeile stehen */
+@font-face{font-family:Poppins;font-weight:600;font-display:block;src:url(../fonts/poppins-600.woff2) format("woff2")}
+.apphead{position:sticky;top:-60px;z-index:6;background:var(--page);margin:0 -4px;padding:env(safe-area-inset-top,0px) 4px 0}
+.apphead:has(#srow:not([hidden])){top:0}
+header.top{margin:0 -10px}
+.titel{display:flex;align-items:center;height:60px}
+.titel .logo{width:32px;height:32px;flex:none}
+.titel h1{display:flex;align-items:center;justify-content:center;gap:10px;flex:1;min-width:0;font:600 23px/1.2 Poppins,var(--f-ui);margin:0;letter-spacing:-.01em}
+.suchzeile{display:flex;align-items:center;gap:4px;height:56px;padding-left:10px}
+.sfield{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:44px;border:0;border-radius:22px;background:var(--surface-low);color:var(--on-surface-variant);padding:0 16px;font:inherit;font-size:16px;text-align:left}
+.sfield:active{background:var(--surface-high)}
+.sfield svg{width:21px;height:21px;flex:none}
 #btnFilter[aria-pressed="true"]{color:var(--primary)}
 .iconbtn{position:relative;border:0;background:transparent;color:var(--on-surface);border-radius:50%;width:48px;height:48px;padding:0;font:inherit;display:grid;place-items:center;flex:none}
 .iconbtn{transition:border-radius .45s var(--spring-fast),background .2s var(--effects)}

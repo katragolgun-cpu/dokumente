@@ -1,10 +1,10 @@
 // Offline-Unterstützung: App-Dateien und PDF-Bibliotheken werden zwischengespeichert.
-const VERSION = "v63";
+const VERSION = "v64";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 // Mit Versionsnummer in der Adresse: Seite und Skripte passen so immer zusammen, auch direkt nach einem Update
 const CODE = ["css/app.css", "parser.js", ...["basis", "bausteine", "erfassen", "einstellungen", "scanner", "drive", "import", "start"].map(n => "js/" + n + ".js")];
-const FILES = ["./", "index.html", ...CODE.map(f => f + "?v=" + VERSION), "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
+const FILES = ["./", "index.html", ...CODE.map(f => f + "?v=" + VERSION), "fonts/poppins-600.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
