@@ -127,19 +127,30 @@ def run(p, drive, docs, settings=None, today_snapshot=True):
 
 
 def test_startseite(p):
-    print("Start: neueste Briefe als Seiten, darunter Liste; Sortieren, Suche, Zurück-Taste")
+    print("Start: neueste Briefe als Seiten, darunter Schubladen je Jahr; Sortieren, Suche, Zurück-Taste")
     y = __import__("datetime").date.today().year
     docs = [doc(i, letterDate="%d-01-%02d" % (y, i)) for i in range(1, 8)]
     docs[0]["fav"] = docs[1]["fav"] = True
     docs += [doc(10 + i, letterDate="%d-05-%02d" % (y - 2, i + 1), category="Steuern") for i in range(25)]
     dr = FakeDrive(FOLDERS + [{"id": d["driveId"], "name": d["name"], "parents": ["C_AUTO24" if d["category"] == "Auto" else "C_STEU"]} for d in docs])
     b, pg, errs = run(p, dr, docs); w = lambda: pg.wait_for_timeout(300)
-    check(pg.locator(".pcard").count() == 3 and pg.locator(".card").count() == 29, "3 neueste als Seiten, 29 ältere in der Liste")
+    check(pg.locator(".pcard").count() == 3 and pg.locator(".card").count() == 0, "3 neueste als Seiten, keine Liste")
+    check([x.replace("\n", " ") for x in pg.locator(".drawer").all_inner_texts()] == ["%d 7 Briefe" % y, "%d 25 Briefe" % (y - 2)], "je Jahr eine Schublade mit Anzahl")
+    pg.click(".drawer >> nth=0"); pg.wait_for_timeout(500)
+    check(pg.locator(".card").count() == 7 and pg.inner_text(".yh") == "Januar" and pg.is_hidden("#top") and pg.inner_text("#yhead h2") == str(y), "Schublade offen: alle Briefe des Jahres nach Monaten")
+    pg.go_back(); w(); check(pg.locator(".drawer").count() == 2 and pg.is_visible("#top"), "Zurück-Taste schließt die Schublade")
+    pg.evaluate("window.scrollTo(0,60)"); ys = pg.evaluate("scrollY"); pg.click(".drawer >> nth=1"); w(); pg.click("[data-yback]"); w()
+    check(pg.locator(".drawer").count() == 2 and pg.evaluate("history.state") is None and pg.evaluate("scrollY") == ys, "Pfeil schließt auch, Verlauf und Stelle stimmen")
+    bx = pg.locator(".drawer >> nth=0").bounding_box(); pg.mouse.move(bx["x"] + 40, bx["y"] + 20); pg.mouse.down(); pg.wait_for_timeout(650); pg.mouse.up(); w()
+    check(pg.evaluate("S.sel?.size") == 7 and pg.evaluate("S.year") is None, "langes Drücken wählt die Schublade aus")
+    pg.click(".drawer >> nth=1"); w(); check(pg.evaluate("S.sel?.size") == 32, "in der Auswahl: Antippen nimmt die Schublade dazu")
+    pg.go_back(); w(); check(pg.evaluate("S.sel") is None, "Zurück beendet die Auswahl auf der Startseite")
+    pg.click(".drawer >> nth=1"); w()
     check(pg.locator(".card .pg").count() == 0, "keine kleinen Bilder in der Liste")
-    check(pg.locator(".yh").all_inner_texts() == [str(y - 2)] and pg.inner_text(".lhead h2") == "Ältere Briefe", "Überschrift nur für frühere Jahre")
+    check(pg.locator(".yh").all_inner_texts() == ["Mai"], "Überschrift je Monat")
     check(pg.locator("#actChips").is_hidden() and pg.locator("#fBadge").is_hidden(), "Start zählt nicht als Filter")
     pg.click("[data-sort]"); w(); pg.click("[data-s=betreff]"); w()
-    check(pg.locator(".card").count() == 32 and pg.inner_text(".card >> nth=0 >> .sbj span >> nth=0") == "Betreff 1", "nach Betreff sortiert, alle Briefe")
+    check(pg.locator(".card").count() == 25 and pg.inner_text(".card >> nth=0 >> .sbj span >> nth=0") == "Betreff 10", "in der Schublade nach Betreff sortiert")
     pg.evaluate("S.sort='datum';render()")
     pg.evaluate("window.scrollTo(0,300)"); w(); y0 = pg.evaluate("scrollY")
     pg.click(".card >> nth=5"); pg.wait_for_timeout(500)
@@ -154,7 +165,8 @@ def test_startseite(p):
     pg.click(".card >> nth=5 >> [data-more]"); w(); pg.click(".mi[data-act=sel]"); w()
     check(pg.evaluate("S.sel?.size") == 1 and pg.is_hidden("#btnAdd"), "Auswahl aus dem Menü")
     pg.go_back(); w(); check(pg.evaluate("S.sel") is None, "Zurück beendet die Auswahl")
-    pg.click("#btnSettings"); w(); pg.click("[data-act=close]"); w()
+    check(pg.evaluate("S.year") == str(y - 2) and pg.evaluate("history.state?.jahr") == str(y - 2), "Schublade bleibt dabei offen")
+    pg.go_back(); w(); pg.click("#btnSettings"); w(); pg.click("[data-act=close]"); w()
     check(pg.evaluate("history.state") is None, "Verlauf nach dem Schließen aufgeräumt")
     pg.evaluate("S.docs.find(d=>d.id==='d7').thumbId=null;openView('d7')"); w()
     check(pg.locator("#viewBar").count() == 1, "Brief ohne Vorschaubild lässt sich öffnen"); pg.evaluate("closeSheet()"); w()
@@ -601,7 +613,7 @@ def test_bedienung(p):
     pg.evaluate("setFav(S.docs.find(d=>d.id==='d2'),false)"); pg.wait_for_timeout(300)
     pg.evaluate("S.status='fav';render()")
     check("Noch keine Favoriten" in pg.inner_text("#list"), "Hinweis ohne Favoriten")
-    pg.evaluate("S.status='alle';S.sort='absender';render()"); pg.wait_for_timeout(200)
+    pg.evaluate("S.status='alle';openYear('2024')"); pg.wait_for_timeout(200)
     box = pg.locator(".card[data-id=d1]").bounding_box(); y = box["y"] + box["height"] / 2
     pg.mouse.move(box["x"] + 30, y); pg.mouse.down()
     for i in range(1, 11): pg.mouse.move(box["x"] + 30 + i * 25, y + 2)
@@ -814,7 +826,7 @@ def test_vorgang(p):
     dr = FakeDrive(FOLDERS + [scan], extra); b, pg, errs = run(p, dr, docs)
     pg.evaluate("window.confirm=()=>true;S.group='keine';render()"); pg.wait_for_timeout(500)
     # Verknüpfen nur im Formular, andere Eingaben bleiben stehen
-    pg.click(".card[data-id=d1]"); pg.wait_for_timeout(600)
+    pg.evaluate("openView('d1')"); pg.wait_for_timeout(600)
     check(pg.locator("[data-act=vglink]").count() == 0, "Ansicht ohne Knopf zum Verknüpfen")
     pg.click("#viewBar [data-act=edit]"); pg.wait_for_timeout(300); pg.fill("#f_subject", "Geändert")
     pg.click("[data-act=vglink]"); pg.wait_for_timeout(300)
@@ -931,6 +943,7 @@ def test_querformat(p):
     pg.evaluate("openView('d1')"); pg.wait_for_timeout(500)
     bx = pg.locator("#viewBar").bounding_box(); check(breit() and bx["y"] + bx["height"] <= 391, "Brief quer, Leiste sichtbar")
     pg.evaluate("closeSheet()"); pg.wait_for_timeout(400)
+    pg.click(".drawer"); pg.wait_for_timeout(500); check(breit(), "Schublade quer ohne seitliches Scrollen")
     pg.click(".card >> nth=0 >> [data-more]"); pg.wait_for_timeout(400); pg.click(".mi[data-act=edit]"); pg.wait_for_timeout(400)
     pg.fill("#f_subject", "Neu"); pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(400)
     check(pg.input_value("#f_subject") == "Neu", "Drehen behält Eingaben im Formular")

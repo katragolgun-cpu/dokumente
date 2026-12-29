@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Schrank</title>
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#fff3ee">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/poppins-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=v64">
+<link rel="stylesheet" href="css/app.css?v=v65">
 </head>
 <body>
 <div class="wrap">
@@ -25,6 +25,7 @@
     <button class="iconbtn" id="btnFilter" type="button" aria-label="Filter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="fbadge" id="fBadge" hidden></span></button>
     </div>
   </header>
+  <div class="yhead" id="yhead" hidden></div>
   <div class="search" id="srow" role="search" hidden><button type="button" class="iconbtn" id="qBack" aria-label="Suche schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><input type="text" inputmode="search" id="q" placeholder="In allen Briefen suchen" aria-label="Dokumente durchsuchen" autocomplete="off" enterkeyhint="search"><button type="button" class="iconbtn" id="qClear" aria-label="Suche leeren" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   </div>
   <div id="importBar" class="hint" hidden></div>
@@ -57,14 +58,14 @@
   setTimeout(function(){if(window.__stage!=="fertig")show("Die App startet nicht. Bitte ein Bildschirmfoto an Claude schicken.")},8000);
 })();
 </script>
-<script src="parser.js?v=v64"></script>
-<script src="js/basis.js?v=v64"></script>
-<script src="js/bausteine.js?v=v64"></script>
-<script src="js/erfassen.js?v=v64"></script>
-<script src="js/einstellungen.js?v=v64"></script>
-<script src="js/scanner.js?v=v64"></script>
-<script src="js/drive.js?v=v64"></script>
-<script src="js/import.js?v=v64"></script>
-<script src="js/start.js?v=v64"></script>
+<script src="parser.js?v=v65"></script>
+<script src="js/basis.js?v=v65"></script>
+<script src="js/bausteine.js?v=v65"></script>
+<script src="js/erfassen.js?v=v65"></script>
+<script src="js/einstellungen.js?v=v65"></script>
+<script src="js/scanner.js?v=v65"></script>
+<script src="js/drive.js?v=v65"></script>
+<script src="js/import.js?v=v65"></script>
+<script src="js/start.js?v=v65"></script>
 </body>
 </html>

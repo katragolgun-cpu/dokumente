@@ -26,7 +26,7 @@ function connectDrive(silent,auto){
 }
 // Beim Öffnen und Zurückkehren selbst neu anmelden (v61). Nie mitten in einer Eingabe, nie ohne Netz, höchstens alle 10 Minuten;
 // lehnt Google ab (gauto="aus"), erst wieder nach einer Anmeldung von Hand
-const autoFree=()=>S.settings.driveLinked&&!tokenValid()&&navigator.onLine&&document.visibilityState==="visible"&&!S.edit&&!S.sel&&!S.find&&!S.q&&!winOpen()&&!V.open&&!HIST.leave;
+const autoFree=()=>S.settings.driveLinked&&!tokenValid()&&navigator.onLine&&document.visibilityState==="visible"&&!S.edit&&!S.sel&&!S.find&&!S.q&&!S.year&&!winOpen()&&!V.open&&!HIST.leave;
 async function autoLogin(){
   if(autoLogin.busy||!autoFree())return;
   try{const a=localStorage.getItem("gauto");if(a==="aus"||Date.now()-(+a||0)<600000)return}catch{return}

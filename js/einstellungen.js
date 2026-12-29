@@ -28,7 +28,7 @@ function openSettings(){
       ${s.driveLinked?`<h3 style="margin-top:14px">Werkzeuge</h3><div class="btnrow"><button type="button" class="btn" data-act="resort">Umsortier-Liste prüfen</button><button type="button" class="btn" data-act="reread">Text aller Briefe neu lesen</button><button type="button" class="btn danger" data-act="unlink">Drive trennen</button></div>`:""}
     </details></div>
     <p class="status" style="text-align:center;margin:10px 0 0">Version ${APP_VERSION}</p>
-  `,`<button type="button" class="btn" data-act="close">Abbrechen</button><button type="button" class="btn primary" data-act="save">Speichern</button>`);
+  `,`<button type="button" class="btn primary" data-act="save">Speichern</button>${BTN_X}`);
   updateChip();
   $("#scrim").addEventListener("click",async e=>{
     const b=e.target.closest("[data-act]");if(!b)return;

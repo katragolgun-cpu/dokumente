@@ -16,7 +16,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe mit dem Drive-Scann
 
 ## Dateien
 - `index.html` – Gerüst (HTML), lädt `css/app.css` und die Skripte unten in fester Reihenfolge.
-- `css/app.css` – neue Ansicht (v57), schlicht wie eine Scan-App: weißer Grund, feine Linien, keine Kästen, Blau nur für Bedienbares, nur hell. Farben als Rollen in `:root`. Listen ohne kleine Bilder (Entscheidung Olgun), Seiten als Bild nur bei den drei neuesten Briefen.
+- `css/app.css` – Look „Schubladen“ (v65): warmer heller Grund, Farben aus dem Logo, Überschriften in Poppins, nur hell. Violett (`--primary`) = Bedienbares, Koralle (`--koralle`) = Eingang und Favorit, Rot (`--error`) nur für Löschen und Fehler. Listen ohne kleine Bilder (Entscheidung Olgun), Seiten als Bild nur bei den drei neuesten Briefen.
 - `js/*.js` – die App als klassische Skripte (keine Module, gemeinsame globale Namen), Reihenfolge: `basis.js` (Speicher, Zustand, Suche, Liste, Gruppierung, Filter), `bausteine.js` (Sheets, Großansicht), `erfassen.js` (Formular, Ansicht, Löschen, Mehrfachauswahl, Teilen), `einstellungen.js`, `scanner.js` (Ränder bei Fotos, Text holen, PDF), `drive.js` (Google Drive, Kategorien, Eingang, Kalender, Abgleich), `import.js` (Teilen-Menü, Fortschrittszeile, Umsortieren), `start.js`. Beim Laden nur Funktionen aus früheren Dateien direkt aufrufen.
 - `tests/test_app.py` – Browser-Tests mit nachgebildeter Drive-API (nur ausgedachte Daten).
 - `parser.js` – `Letter.parseLetter(text, ctx)`: Absender, Betreff, Datum, Aktenzeichen, Betrag, Frist, Kategorie, Schlagwörter, Kurzinfo. Nur Regeln. Stellt auch `Letter.fold` bereit.
@@ -39,6 +39,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe mit dem Drive-Scann
 - Benutzer-Texte auf Deutsch, kurz und klar.
 - Bausteine: Eingang als runder Knopf `#btnAdd`, „In Drive scannen“ und „PDF vom Handy“ im Eingang (`INBOX_ADD`), Kopf seit v64 zweizeilig (Zahnrad, Name mittig, Lämpchen; darunter Suchfeld `#btnSearch` und Filter), Name in Poppins (`fonts/`, liegt im Repository), Suche `#srow` ersetzt den Kopf (`S.find`), Menü am Brief `openMenu()`, Sortieren `S.sort`, Favoriten nur noch über den Filter (`S.status`). Fortschrittsanzeige in `setStatus()` bei Texten mit „…“ oder „%“.
 - Fenster: `sheet(titel,html,knöpfe,{sub,left,full})`. Zurück-Taste: `histOpen()`/`histSync()` in `bausteine.js`; schließt erst Angaben, dann Brief; Formulare nur über das X. Vor jeder Weiterleitung auf eine andere Seite `HIST.leave=true` setzen, sonst bricht `histSync()` sie ab.
+- Startseite (v65): drei neueste Briefe, darunter je Jahr eine Schublade (`homeHtml`). Antippen: `openYear()`, eigene Seite mit Kopf `#yhead` in der Farbe der Schublade, Zustand `S.year`, Eintrag `{jahr}` im Verlauf. Langes Drücken wählt das ganze Jahr.
 - Brief (`openView`): ganzer Bildschirm, `loadPages()` zeigt sofort die gemerkte erste Seite (`files`, Schlüssel `seite_<id>`) oder das Vorschaubild, dann das PDF; Leiste `#viewBar`; Angaben, Schlagwörter, Notizen in `#ang`.
 - Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt/entfernt Favorit (`toggleFav`, App-Feld `fav`), Snackbar mit „Rückgängig“ (`toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
