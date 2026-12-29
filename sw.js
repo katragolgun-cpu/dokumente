@@ -1,5 +1,5 @@
 // Offline-Unterstützung: App-Dateien und PDF-Bibliotheken werden zwischengespeichert.
-const VERSION = "v62";
+const VERSION = "v63";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 // Mit Versionsnummer in der Adresse: Seite und Skripte passen so immer zusammen, auch direkt nach einem Update

@@ -901,6 +901,19 @@ def test_text_unsichtbar(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_name_und_logo(p):
+    print("Name und Logo")
+    mf = json.load(open(os.path.join(ROOT, "manifest.webmanifest")))
+    check(mf["name"] == mf["short_name"] == "Schrank" and all(os.path.exists(os.path.join(ROOT, i["src"])) for i in mf["icons"]), "Manifest: Name und Icons")
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, [doc(i) for i in range(1, 6)])
+    check(pg.title() == "Schrank" and pg.inner_text("#top h1").strip() == "Schrank" and pg.is_visible("#top .logo"), "Kopf der App: Logo und Name")
+    pg.set_viewport_size({"width": 360, "height": 780}); pg.wait_for_timeout(300)
+    h, s = pg.locator("#top h1 span").bounding_box(), pg.locator("#btnSearch").bounding_box()
+    check(h["x"] + h["width"] <= s["x"] and pg.evaluate("document.documentElement.scrollWidth<=innerWidth"), "passt auf schmale Handys")
+    if os.environ.get("BILD"): pg.screenshot(path=os.environ["BILD"])
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_querformat(p):
     print("Querformat")
     mf = json.load(open(os.path.join(ROOT, "manifest.webmanifest")))
@@ -918,7 +931,7 @@ def test_querformat(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_laempchen, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_querformat]
+TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_laempchen, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_name_und_logo, test_querformat]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

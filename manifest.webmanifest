@@ -1,6 +1,6 @@
 {
-  "name": "Dokumente",
-  "short_name": "Dokumente",
+  "name": "Schrank",
+  "short_name": "Schrank",
   "description": "Briefe scannen und durchsuchbar in Google Drive ablegen.",
   "lang": "de",
   "start_url": "./",

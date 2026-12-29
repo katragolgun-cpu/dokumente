@@ -1,4 +1,6 @@
-# Dokumente-App
+# Schrank (früher Dokumente-App)
+
+Name und Logo seit v63 (Schrank mit drei Schubladen, Vorlage `logo.svg`, daraus die PNG-Icons). Repository, Adresse und Drive-Ordner heißen weiter `dokumente` bzw. `Dokumente`: nicht umbenennen, sonst brechen Anmeldung, Installation und Ablage.
 
 Installierbare Web-App (PWA) für Android. Eingehende Briefe mit dem Drive-Scanner erfassen, von Google Drive lesen lassen, regelbasiert auswerten und als PDF in Google Drive ablegen.
 
