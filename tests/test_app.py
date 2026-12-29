@@ -208,6 +208,40 @@ def test_neu_anmelden(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_automatisch_anmelden(p):
+    print("Abgelaufene Anmeldung: App meldet sich beim Öffnen und Zurückkehren selbst neu an")
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, [doc(1), doc(2)]); U = "http://127.0.0.1:%d/" % PORT
+    logins = []; netz = [True]
+    def google(route):
+        u = route.request.url
+        if not netz[0]: return route.abort()
+        if "generate_204" in u: return route.fulfill(status=204)
+        logins.append(u); route.fulfill(body="<p>Google</p>", headers={"content-type": "text/html"})
+    pg.context.route(re.compile(r"https://accounts\.google\.com/.*"), google)
+    weg = "localStorage.removeItem('gtok');G.token=null;G.exp=0"
+    zeig = "document.dispatchEvent(new Event('visibilitychange'))"
+    st = lambda: re.search(r"state=([^&]+)", logins[-1]).group(1)
+    zurueck = lambda: (pg.goto(U + "#access_token=T2&expires_in=3600&state=%s&scope=https://www.googleapis.com/auth/drive" % st()), pg.wait_for_timeout(2500))
+    pg.reload(); pg.wait_for_timeout(1500); check(not logins, "gültige Anmeldung: kein Umweg über Google")
+    pg.evaluate("localStorage.setItem('gmail','a@example.com');G.dirty=true;updateChip();" + weg); pg.reload(); pg.wait_for_timeout(1500)
+    check(len(logins) == 1 and "prompt=none" in logins[0] and "login_hint=a%40example.com" in logins[0], "beim Öffnen: Anmeldung von selbst, mit bekanntem Konto")
+    zurueck(); check(pg.evaluate("G.err===null&&!!G.last&&!G.dirty&&!localStorage.getItem('gauto')"), "danach von selbst abgeglichen")
+    logins.clear(); pg.evaluate(weg); pg.evaluate("openView('d1')"); pg.wait_for_timeout(400); pg.evaluate(zeig); pg.wait_for_timeout(700)
+    check(not logins and pg.locator("#viewBar").count() == 1, "offener Brief wird nicht unterbrochen")
+    pg.evaluate("closeSheet()"); pg.wait_for_timeout(300); pg.evaluate("S.find=true"); pg.evaluate(zeig); pg.wait_for_timeout(500); check(not logins, "Suche wird nicht unterbrochen")
+    pg.evaluate("S.find=false"); netz[0] = False; pg.evaluate(zeig); pg.wait_for_timeout(700)
+    check(pg.url.startswith(U) and pg.locator(".pcard").count() == 2, "Google nicht erreichbar: App bleibt stehen"); netz[0] = True
+    pg.evaluate(zeig); pg.wait_for_timeout(1000); check(len(logins) == 1, "beim Zurückkehren: Anmeldung von selbst")
+    pg.goto(U); pg.wait_for_timeout(1500); check(len(logins) == 1 and pg.url.startswith(U), "kein zweiter Versuch direkt danach")
+    pg.evaluate("localStorage.removeItem('gauto')"); pg.reload(); pg.wait_for_timeout(1500); check(len(logins) == 2, "späterer Versuch")
+    pg.goto(U + "#error=interaction_required&state=" + st()); pg.wait_for_timeout(1500)
+    check(len(logins) == 2 and pg.url.startswith(U) and "neue Anmeldung" in pg.inner_text("#toast"), "Google lehnt ab: Hinweis statt Weiterleitung")
+    pg.reload(); pg.wait_for_timeout(1200); check(len(logins) == 2, "danach keine weiteren Versuche von selbst")
+    pg.click("#btnSettings"); pg.wait_for_timeout(500); pg.click("[data-act=sync]"); pg.wait_for_timeout(1000); check(len(logins) == 3, "Knopf geht weiterhin")
+    zurueck(); check(pg.evaluate("!!G.last&&!localStorage.getItem('gauto')"), "nach Anmeldung von Hand wieder automatisch")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_brief_seiten(p):
     print("Brief groß: Vorschau, volle Seite, gemerkte Seite, abgelaufene Anmeldung")
     import zlib, struct
@@ -865,7 +899,7 @@ def test_querformat(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_startseite, test_offline, test_neu_anmelden, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_querformat]
+TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_querformat]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

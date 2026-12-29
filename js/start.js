@@ -16,11 +16,14 @@
   window.__stage="Liste anzeigen";S.loaded=true;render();updateChip();window.__stage="fertig";
   if(new URLSearchParams(location.search).has("share"))takeShared();
   if(AUTH?.token&&!S.settings.driveLinked){S.settings.driveLinked=true;await dbPut("meta",{key:"settings",...S.settings});updateChip()}
-  if(AUTH?.error){
-    if(AUTH.silent&&/interaction_required|login_required|consent_required/.test(AUTH.error))return connectDrive(false);
+  if(AUTH?.error&&AUTH.auto){ // automatisch hat es nicht geklappt: niemanden ungefragt auf die Google-Seite schicken
+    try{localStorage.setItem("gauto","aus")}catch{}G.err="auth";updateChip();
+    toast("Google braucht eine neue Anmeldung. Tippe in den Einstellungen auf „Jetzt abgleichen“.");
+  }else if(AUTH?.error){
+    if(AUTH.silent&&/interaction_required|login_required|consent_required|account_selection_required/.test(AUTH.error))return connectDrive(false);
     toast(AUTH.error==="access_denied"?"Anmeldung abgebrochen":"Anmeldung bei Google fehlgeschlagen ("+AUTH.error+")");
   }
-  if(AUTH?.token)toast("Mit Google Drive verbunden");
+  if(AUTH?.token&&!AUTH.auto)toast("Mit Google Drive verbunden");
   // Teilen fortsetzen, das wegen abgelaufener Anmeldung unterbrochen wurde
   {const t=takePendingShare(),d=t&&AUTH?.token&&live().find(x=>x.id===t.id);if(d)openView(d.id).then(()=>t.view||shareDoc(d,true))}
   if(S.settings.driveLinked&&tokenValid())syncNow();
@@ -29,7 +32,9 @@
     try{const t=JSON.parse(localStorage.getItem("gtok")||"null");if(t&&t.exp>Date.now()&&t.token!==G.token){G.token=t.token;G.exp=t.exp}}catch{}
     updateChip();render();
     if(S.settings.driveLinked&&tokenValid()&&(G.dirty||!G.last||Date.now()-G.last>60000))syncNow();
+    else autoLogin();
   });
   try{await navigator.storage?.persist?.()}catch{}
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if(!AUTH?.error&&!new URLSearchParams(location.search).has("share"))autoLogin();
 })();

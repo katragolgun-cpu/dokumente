@@ -12,27 +12,44 @@ try{const t=JSON.parse(localStorage.getItem("gtok")||"null");if(t&&t.exp>Date.no
 const tokenValid=()=>!!G.token&&Date.now()<G.exp-60000;
 const REDIRECT_URI=new URL("./",location.href).href;
 function glog(msg){try{const l=JSON.parse(localStorage.getItem("glog")||"[]");l.push(new Date().toLocaleTimeString("de-DE")+" "+msg);localStorage.setItem("glog",JSON.stringify(l.slice(-15)))}catch{}}
-function connectDrive(silent){
+function connectDrive(silent,auto){
   const state=uid();
-  glog((silent?"Stille ":"")+"Anmeldung gestartet");
-  try{localStorage.setItem("gstate",JSON.stringify({state,silent:!!silent}))}catch{}
+  glog((auto?"Automatische ":silent?"Stille ":"")+"Anmeldung gestartet");
+  try{localStorage.setItem("gstate",JSON.stringify({state,silent:!!silent,auto:!!auto}))}catch{}
   const p=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:"token",scope:DRIVE_SCOPE,include_granted_scopes:"true",state});
   if(silent)p.set("prompt","none");
+  // Bekanntes Konto mitgeben: sonst verlangt Google bei mehreren Konten auf dem Handy eine Auswahl
+  let mail=null;try{mail=localStorage.getItem("gmail")}catch{}if(silent&&mail)p.set("login_hint",mail);
   HIST.leave=true;setTimeout(()=>{HIST.leave=false;histSync()},15000); // falls die Seite doch stehen bleibt (z. B. kein Netz)
-  location.href="https://accounts.google.com/o/oauth2/v2/auth?"+p.toString();
+  const u="https://accounts.google.com/o/oauth2/v2/auth?"+p.toString();
+  if(auto)location.replace(u);else location.href=u; // automatisch: kein zusätzlicher Eintrag für die Zurück-Taste
+}
+// Beim Öffnen und Zurückkehren selbst neu anmelden (v61). Nie mitten in einer Eingabe, nie ohne Netz, höchstens alle 10 Minuten;
+// lehnt Google ab (gauto="aus"), erst wieder nach einer Anmeldung von Hand
+const autoFree=()=>S.settings.driveLinked&&!tokenValid()&&navigator.onLine&&document.visibilityState==="visible"&&!S.edit&&!S.sel&&!S.find&&!S.q&&!winOpen()&&!V.open&&!HIST.leave;
+async function autoLogin(){
+  if(autoLogin.busy||!autoFree())return;
+  try{const a=localStorage.getItem("gauto");if(a==="aus"||Date.now()-(+a||0)<600000)return}catch{return}
+  autoLogin.busy=true;
+  try{
+    // navigator.onLine genügt nicht: erst prüfen, ob Google wirklich erreichbar ist, sonst landet man auf einer Fehlerseite
+    await fetch("https://accounts.google.com/generate_204",{mode:"no-cors",cache:"no-store",signal:AbortSignal.timeout(4000)});
+    if(!autoFree())return;
+    localStorage.setItem("gauto",String(Date.now()));connectDrive(true,true);
+  }catch{glog("Automatische Anmeldung übersprungen: Google nicht erreichbar")}finally{autoLogin.busy=false}
 }
 function readAuthRedirect(){
   if(!location.hash||!/access_token=|error=/.test(location.hash))return null;
   const h=new URLSearchParams(location.hash.slice(1));
   history.replaceState(null,"",location.pathname+location.search);
   let saved=null;try{saved=JSON.parse(localStorage.getItem("gstate")||"null");localStorage.removeItem("gstate")}catch{}
-  if(h.get("error")){glog("Google meldet: "+h.get("error"));return {error:h.get("error"),silent:!!saved?.silent}}
+  if(h.get("error")){glog("Google meldet: "+h.get("error"));return {error:h.get("error"),silent:!!saved?.silent,auto:!!saved?.auto}}
   if(saved&&h.get("state")!==saved.state){glog("Rückkehr mit falscher Kennung");return {error:"state"}}
   glog("Rückkehr von Google: Zugang erhalten");
-  return {token:h.get("access_token"),expires:+h.get("expires_in")||3600,scope:h.get("scope")||""};
+  return {token:h.get("access_token"),expires:+h.get("expires_in")||3600,scope:h.get("scope")||"",auto:!!saved?.auto};
 }
 const AUTH=readAuthRedirect();
-if(AUTH?.token){G.token=AUTH.token;G.exp=Date.now()+AUTH.expires*1000;try{localStorage.setItem("gtok",JSON.stringify({token:G.token,exp:G.exp}));localStorage.setItem("gscope",AUTH.scope||"")}catch{}}
+if(AUTH?.token){G.token=AUTH.token;G.exp=Date.now()+AUTH.expires*1000;try{localStorage.setItem("gtok",JSON.stringify({token:G.token,exp:G.exp}));localStorage.setItem("gscope",AUTH.scope||"");localStorage.removeItem("gauto")}catch{}}
 const hasDriveFull=()=>{try{return /auth\/drive(\s|$)/.test(localStorage.getItem("gscope")||"")}catch{return false}};
 async function gfetch(url,opts={}){
   // Bis zu 3 Versuche: „Failed to fetch“ (kurz kein Netz, Drosselung ohne CORS-Kopf), 429, 5xx und 403 wegen Rate-Limit
@@ -523,6 +540,7 @@ function driveStatus(){
   if(!S.settings.driveLinked)return {text:"Nicht verbunden.",pending:false};
   if(G.busy)return {text:"Gleicht gerade ab …",pending:false};
   const pending=G.dirty||!!G.err;
+  if(G.err==="auth"&&!G.dirty)return {text:"Google braucht eine neue Anmeldung. Tippe auf „Jetzt abgleichen“.",pending:true};
   if(G.err==="auth"||(pending&&!tokenValid()))return {text:"Änderungen sind noch nicht in Drive. Tippe auf „Jetzt abgleichen“.",pending:true};
   if(G.err)return {text:"Der letzte Abgleich ist fehlgeschlagen. Tippe auf „Jetzt abgleichen“.",pending:true};
   if(pending)return {text:"Änderungen werden gleich abgeglichen.",pending:true};
