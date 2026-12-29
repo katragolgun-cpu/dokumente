@@ -536,21 +536,29 @@ async function dailySnapshot(data){
     S.settings.lastSnapshot=day;
   }catch(e){if(e.code==="auth")throw e;S.settings.driveSnapId=null;glog("Tagessicherung fehlgeschlagen")}
 }
+// Stand für Einstellungen und Lämpchen: gruen = alles in Drive, gelb = läuft oder wartet, rot = Olgun muss etwas tun
 function driveStatus(){
-  if(!S.settings.driveLinked)return {text:"Nicht verbunden.",pending:false};
-  if(G.busy)return {text:"Gleicht gerade ab …",pending:false};
-  const pending=G.dirty||!!G.err;
-  if(G.err==="auth"&&!G.dirty)return {text:"Google braucht eine neue Anmeldung. Tippe auf „Jetzt abgleichen“.",pending:true};
-  if(G.err==="auth"||(pending&&!tokenValid()))return {text:"Änderungen sind noch nicht in Drive. Tippe auf „Jetzt abgleichen“.",pending:true};
-  if(G.err)return {text:"Der letzte Abgleich ist fehlgeschlagen. Tippe auf „Jetzt abgleichen“.",pending:true};
-  if(pending)return {text:"Änderungen werden gleich abgeglichen.",pending:true};
-  if(G.last)return {text:"Alles in Drive gespeichert, zuletzt um "+G.last.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr.",pending:false};
-  return {text:"Verbunden.",pending:false};
+  const st=(level,text)=>({level,text});let aus=false;try{aus=localStorage.getItem("gauto")==="aus"}catch{}
+  if(!S.settings.driveLinked)return st("rot","Nicht mit Google Drive verbunden.");
+  if(G.busy)return st("gelb","Gleicht gerade ab …");
+  if(!navigator.onLine)return st("gelb",G.dirty?"Kein Netz. Änderungen gehen später in Drive.":"Kein Netz. Der Abgleich wartet.");
+  if(G.err==="auth"||aus&&!tokenValid())return st("rot",(G.dirty?"Änderungen sind noch nicht in Drive.":"Google braucht eine neue Anmeldung.")+" Tippe auf „Jetzt abgleichen“.");
+  if(G.err)return st("rot","Der letzte Abgleich ist fehlgeschlagen. Tippe auf „Jetzt abgleichen“.");
+  if(G.dirty)return st("gelb",tokenValid()?"Änderungen werden gleich abgeglichen.":"Änderungen sind noch nicht in Drive. Tippe auf „Jetzt abgleichen“.");
+  if(G.last)return st("gruen","Alles in Drive gespeichert, zuletzt um "+G.last.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr.");
+  return st("gelb","Noch nicht abgeglichen.");
 }
 function updateChip(){
   try{if(G.dirty)localStorage.setItem("gdirty","1");else localStorage.removeItem("gdirty")}catch{}
-  const st=driveStatus();$("#settingsDot").hidden=!st.pending;
+  const st=driveStatus();$("#lamp").className="lamp "+st.level;$("#btnLamp").setAttribute("aria-label","Stand des Abgleichs: "+st.text);
   const el=$("#driveStatus");if(el)el.textContent=st.text;
 }
+$("#btnLamp").addEventListener("click",()=>{
+  updateChip();const st=driveStatus(),linked=S.settings.driveLinked;
+  const act=st.level==="gruen"||G.busy||!navigator.onLine?null:{label:linked?"Jetzt abgleichen":"Verbinden",fn:()=>!linked?connectDrive():tokenValid()?syncNow():connectDrive(true)};
+  toast(act?st.text.replace(" Tippe auf „Jetzt abgleichen“.",""):st.text,act);
+});
+window.addEventListener("offline",updateChip);
+window.addEventListener("online",()=>{updateChip();if(!S.loaded||!S.settings.driveLinked)return;if(tokenValid()){if(G.dirty||G.err||!G.last)syncNow()}else autoLogin()});
 try{if(localStorage.getItem("gdirty")==="1")G.dirty=true}catch{}
 async function driveBlob(driveId){if(!tokenValid()||!driveId)return null;try{return await (await gfetch(`${API}/${driveId}?alt=media`)).blob()}catch{return null}}

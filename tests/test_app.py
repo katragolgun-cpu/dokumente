@@ -242,6 +242,25 @@ def test_automatisch_anmelden(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
+def test_laempchen(p):
+    print("Lämpchen auf der Startseite: Farben, Antippen, Knopf")
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, [doc(1), doc(2), doc(3)])
+    farbe = lambda: pg.get_attribute("#lamp", "class").split()[1]
+    tipp = lambda: (pg.click("#btnLamp"), pg.wait_for_timeout(200), pg.inner_text("#toast"))[2]
+    bx = pg.locator("#btnLamp").bounding_box()
+    check(pg.is_visible("#lamp") and bx["x"] + bx["width"] > 340 and pg.evaluate("document.documentElement.scrollWidth<=innerWidth"), "oben rechts auf der Startseite")
+    check(farbe() == "gruen" and "Alles in Drive gespeichert" in tipp() and pg.locator("#toast .tact").count() == 0, "grün: alles gespeichert")
+    if os.environ.get("BILD"): pg.screenshot(path=os.environ["BILD"])
+    pg.evaluate("G.busy=true;updateChip()"); check(farbe() == "gelb" and "Gleicht gerade ab" in tipp(), "gelb: gleicht ab"); pg.evaluate("G.busy=false")
+    pg.context.set_offline(True); pg.wait_for_timeout(200); check(farbe() == "gelb" and "Kein Netz" in tipp(), "gelb: kein Netz")
+    pg.evaluate("G.dirty=true;G.err='fail'"); pg.context.set_offline(False); pg.wait_for_timeout(2500); check(farbe() == "gruen", "Netz wieder da: gleicht von selbst ab")
+    pg.evaluate("G.err='fail';updateChip()"); check(farbe() == "rot" and "fehlgeschlagen" in tipp(), "rot: Fehler")
+    pg.click("#toast .tact"); pg.wait_for_timeout(2500); check(farbe() == "gruen", "Knopf gleicht ab, wieder grün")
+    pg.evaluate("G.token=null;G.exp=0;localStorage.setItem('gauto','aus');updateChip()"); check(farbe() == "rot" and "neue Anmeldung" in tipp(), "rot: Anmeldung nötig")
+    pg.evaluate("S.settings.driveLinked=false;updateChip()"); check(farbe() == "rot" and "Verbinden" in tipp(), "rot: nicht verbunden")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_brief_seiten(p):
     print("Brief groß: Vorschau, volle Seite, gemerkte Seite, abgelaufene Anmeldung")
     import zlib, struct
@@ -899,7 +918,7 @@ def test_querformat(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_querformat]
+TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_laempchen, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_querformat]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

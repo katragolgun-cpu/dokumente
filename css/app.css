@@ -48,7 +48,8 @@ header.top h1{flex:1;font-size:24px;line-height:1.2;margin:0;font-weight:700;let
 .iconbtn{transition:border-radius .45s var(--spring-fast),background .2s var(--effects)}
 .iconbtn:active{background:var(--surface-high);border-radius:14px}
 .iconbtn svg{width:24px;height:24px}
-.dot{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--error)}
+.lamp{width:13px;height:13px;border-radius:50%;transition:background .2s}
+.lamp.gruen{background:#2e9e4f}.lamp.gelb{background:#f2b400}.lamp.rot{background:#d32f2f}
 
 .search{display:flex;align-items:center;height:60px;margin:0 -10px;border-bottom:1px solid var(--outline-variant)}
 .search input{flex:1;height:48px;border:0;border-radius:0;padding:0 4px;font-size:18px;background:none}
