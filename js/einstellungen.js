@@ -2,7 +2,7 @@
 "use strict";
 /* ================= Einstellungen & Sicherung ================= */
 async function saveSettings(){S.settings.updatedAt=new Date().toISOString();await dbPut("meta",{key:"settings",...S.settings});scheduleSync()}
-function openSettings(){
+function openSettings(catOpen){ // catOpen: Kategorien aufgeklappt zeigen (nach dem Umbenennen)
   const s=S.settings;S.edit={mode:"settings",urls:[]};
   const catRows=`<div class="optlist">${s.categories.map((c,i)=>`<button type="button" class="btn catbtn" data-act="ren" data-i="${i}"><span>${esc(c.name)}</span><span class="c">${live().filter(d=>d.category===c.name).length}</span></button>`).join("")}</div>`;
   sheet("Einstellungen",`
@@ -16,9 +16,9 @@ function openSettings(){
         ?`<button type="button" class="btn primary" data-act="sync">Jetzt abgleichen</button>`
         :`<button type="button" class="btn primary" data-act="link">Mit Google Drive verbinden</button>`}</div>
 </div>
-    <div class="sec"><h3>Kategorien</h3>
+    <div class="sec"><details id="catBox"${catOpen?" open":""}><summary><h3>Kategorien</h3><span class="c">${s.categories.length}</span>${ICON_CHEV}</summary>
       <p class="status" style="margin:0">Kategorien sind die Ordner in „Dokumente“ in Google Drive. Neue Kategorie beim Verarbeiten eines Scans anlegen oder direkt in Drive. Antippen zum Umbenennen, dabei wird auch der Ordner in Drive umbenannt.</p>
-      ${catRows}</div>
+      ${catRows}</details></div>
     <div class="sec"><details><summary><h3>Erweitert</h3>${ICON_CHEV}</summary>
       <h3 style="margin-top:14px">Verlauf</h3>
       <pre class="status" style="white-space:pre-wrap;margin:6px 0 0;font-size:12px">${esc((()=>{try{return JSON.parse(localStorage.getItem("glog")||"[]").join("\n")}catch{return ""}})()||"Noch keine Einträge.")}</pre>
@@ -55,7 +55,7 @@ function renameCategory(i){
     `<button type="button" class="btn" data-act="back">Abbrechen</button><button type="button" class="btn primary" data-act="ok">Umbenennen</button>`);
   const inp=$("#rnName");inp.focus();inp.select();
   const go=async()=>{
-    const nn=inp.value.replace(/\s+/g," ").trim();if(nn===old)return openSettings();
+    const nn=inp.value.replace(/\s+/g," ").trim();if(nn===old)return openSettings(true);
     if(!nn)return setStatus("Bitte einen Namen eingeben.",true);
     if(/[\\/:*?"<>|#%]/.test(nn))return setStatus("Bitte keine Zeichen wie / : * ? \" < > | # % verwenden.",true);
     if(NOCAT.has(nn))return setStatus(`„${nn}“ ist für die App reserviert.`,true);
@@ -65,10 +65,10 @@ function renameCategory(i){
     S.settings.categories[i].name=nn;S.settings.categories.sort((a,b)=>a.name.localeCompare(b.name,"de"));
     for(const d of S.docs)if(d.category===old){d.category=nn;if(ok)d.placeKey=placeKey(d);d.updatedAt=now;await dbPut("docs",d)}
     if(S.cat===old)S.cat=nn;
-    await saveSettings();render();openSettings();toast(ok?`Umbenannt in „${nn}“`:`Umbenannt. Der Ordner wird beim nächsten Abgleich angepasst.`);
+    await saveSettings();render();openSettings(true);toast(ok?`Umbenannt in „${nn}“`:`Umbenannt. Der Ordner wird beim nächsten Abgleich angepasst.`);
   };
   inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();go()}});
-  $("#scrim").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||b.disabled)return;if(b.dataset.act==="back")return openSettings();if(b.dataset.act==="ok")go()});
+  $("#scrim").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||b.disabled)return;if(b.dataset.act==="back")return openSettings(true);if(b.dataset.act==="ok")go()});
 }
 function collectSettings(){
   const s=S.settings;
