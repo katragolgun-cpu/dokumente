@@ -123,7 +123,7 @@ async function editorClick(e){
     case "vgren":return renameFromEditor(E);
     case "vgyes":readForm();E.vgLink=true;return drawEditor();
     case "vgno":readForm();if(E.vgLink)E.vgLink=false;else E.vgSug=null;return drawEditor();
-    case "cancel":if(E.mode==="new"&&!confirm(E.inbox?"Abbrechen? Der Scan bleibt im Eingang.":"Brief verwerfen?"))return;closeSheet();if(E.back)openView(E.doc.id);return;
+    case "cancel":if(E.mode==="new"&&!confirm(E.inbox?"Abbrechen? Der Scan bleibt im Eingang.":"Brief verwerfen?"))return;closeSheet();if(E.back)openView(E.doc.id,openView.zur);return;
     case "tagdel":readForm();E.doc.tags.splice(+b.dataset.i,1);return drawEditor();
     case "tagadd":readForm();E.doc.tags.push(b.dataset.t);return drawEditor();
     case "resum":readForm();E.doc.summary=summaryFromFields(E.doc);return drawEditor();
@@ -146,7 +146,7 @@ async function editorClick(e){
         if(!o.vg){o.vg=v.id;o.vgName=v.name;o.updatedAt=d.updatedAt;await dbPut("docs",o)}d.vg=v.id;d.vgName=v.name}}
       await dbPut("docs",d);
       const i=S.docs.findIndex(x=>x.id===d.id);if(i>=0)S.docs[i]=d;else S.docs.push(d);
-      closeSheet();render();toast(E.mode==="new"?(d.vg&&E.vgLink?`Brief gespeichert, verknüpft mit „${d.vgName}“`:"Brief gespeichert"):"Gespeichert");scheduleSync();if(E.back)openView(d.id);
+      closeSheet();render();toast(E.mode==="new"?(d.vg&&E.vgLink?`Brief gespeichert, verknüpft mit „${d.vgName}“`:"Brief gespeichert"):"Gespeichert");scheduleSync();if(E.back)openView(d.id,openView.zur);
       return;
     }
   }
@@ -182,11 +182,13 @@ async function noteDel(id,i){
 
 /* ================= Ansicht ================= */
 // Brief über den ganzen Bildschirm: Seiten groß, Knöpfe unten; Angaben und Notizen in einem Blatt darüber
-async function openView(id){
+// zur: wohin „Zurück“ führt (Absender-Schublade), sonst zur Liste
+async function openView(id,zur=null){
   const d=S.docs.find(x=>x.id===id);if(!d)return;
   if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));
-  const E=S.edit={mode:"view",id,urls:[]};
-  const kv=[["Absender",esc(d.sender)],["Briefdatum",dfmt(d.letterDate)],[d.refLabel||"Aktenzeichen",esc(d.ref)],["Kategorie",esc(d.category)],
+  const E=S.edit={mode:"view",id,zur,urls:[]};openView.zur=zur;setThema();
+  const abs=senderDrawer(d),mehr=abs.docs.length>1;
+  const kv=[["Absender",mehr?"":esc(d.sender)],["Briefdatum",dfmt(d.letterDate)],[d.refLabel||"Aktenzeichen",esc(d.ref)],["Kategorie",esc(d.category)],
     ["Schlagwörter",(d.tags||[]).map(t=>`<button type="button" class="tl" data-act="tagsearch" data-t="${esc(t)}">${esc(t)}</button>`).join(", ")],
     ["Ablage",d.driveId?`<a href="${esc(d.url)}" target="_blank" rel="noopener">Google Drive</a>`:(S.settings.driveLinked?"wird hochgeladen …":"nur auf diesem Handy")]].filter(([,v])=>v);
   const again=winOpen(),tb=(a,k,l,x="")=>`<button type="button" data-act="${a}"${x}>${k==="fav"?ICON_STAR:icon(k)}<span>${l}</span></button>`;
@@ -197,6 +199,7 @@ async function openView(id){
     <div class="ang" id="ang" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="Angaben">
       <div class="sheet-head"><div class="ht"><h2>${esc(d.subject||"Ohne Betreff")}</h2></div>${BTN_X.replace('data-act="close"','data-act="angzu"')}</div>
       ${d.summary?`<div class="summary">${esc(d.summary)}</div>`:""}
+      ${mehr?`<button type="button" class="absb" data-act="absender">${icon("fach")}<span><b>${esc(d.sender)}</b><small>Alle ${abs.docs.length} Briefe ansehen</small></span>${ICON_CHEV}</button>`:""}
       <div class="kv">${kv.map(([k,v])=>`<div><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`).join("")}</div>
       ${d.vg?vgSection(d):""}
       <div class="sec" id="notes">${notesHtml(d)}</div>
@@ -215,12 +218,13 @@ async function openView(id){
       case "noteadd":return noteAdd(d.id);
       case "noteedit":return noteEdit(d.id,+b.dataset.i);
       case "notedel":return noteDel(d.id,+b.dataset.i);
-      case "close":return closeSheet();
+      case "close":return zur?zur():closeSheet();
+      case "absender":return zur?.key===abs.key?zur():openSender(d.id,()=>openView(d.id,zur));
       case "open":return openDoc(d);
       case "share":return shareDoc(d);
       case "fav":return toggleFav(d.id,()=>{const f=S.edit===E&&$("#viewBar .favb"),on=!!live().find(x=>x.id===d.id)?.fav;if(f){f.classList.toggle("on",on);f.setAttribute("aria-pressed",String(on))}});
       case "edit":return openEdit(d,true);
-      case "vgopen":return openView(b.dataset.id);
+      case "vgopen":return openView(b.dataset.id,zur);
       case "tagsearch":closeSheet();return searchFor(b.dataset.t);
       case "del":{
         if(!confirm("Dokument löschen? Die Datei in Google Drive kommt in den Papierkorb."))return;
@@ -233,6 +237,32 @@ async function openView(id){
   $("#bPages").addEventListener("dblclick",e=>{const im=e.target.closest("img");if(!im)return;const bx=$("#bPages"),r=im.getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height;
     const big=bx.classList.toggle("big");bx.scrollLeft=big?im.offsetLeft+fx*im.offsetWidth-bx.clientWidth/2:0;bx.scrollTop=im.offsetTop+(big?fy*im.offsetHeight-bx.clientHeight/2:-12)});
   loadPages(E,d);
+}
+/* Absender-Schublade (v69): alle Briefe eines Absenders mit ihren Notizen, nach Jahren; nur Anzeige, an den Briefen ändert sich nichts */
+function senderDrawer(d){
+  const all=live();if(!senderTokens(d.sender||"").length)return {key:"",name:"",docs:[]};
+  const gf=senderGroups(all),g=gf(d);return {...g,docs:all.filter(x=>gf(x).key===g.key)};
+}
+function openSender(id,zur,y=0){
+  const d=live().find(x=>x.id===id),g=d&&senderDrawer(d);if(!g?.docs.length)return closeSheet();
+  if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));
+  S.edit={mode:"absender",id,zur,urls:[]};setThema();
+  // Briefe und Notizen in einer Reihe, neueste oben; Notizen ohne Datum stehen beim Brief
+  const items=g.docs.flatMap(x=>[{t:docDate(x),x},...(x.notes||[]).map(n=>({t:n.d||docDate(x),x,n}))])
+    .sort((a,b)=>b.t.localeCompare(a.t)||!!b.n-!!a.n||(b.x.createdAt||"").localeCompare(a.x.createdAt||""));
+  const tag=s=>dshort(today().slice(0,4)+s.slice(4)),name=fold(g.name);
+  const line=({t,x,n})=>n?`<button type="button" class="abn" data-id="${x.id}">${icon("note")}<span>${esc(n.t)}<small>${n.d?`${tag(t)} · `:""}zu: ${esc(x.subject||"Ohne Betreff")}</small></span></button>`
+    :`<button type="button" class="abz" data-id="${x.id}"><span class="abt"><span class="sbj"><span>${esc(x.subject||"Ohne Betreff")}</span>${x.fav?`<span class="fav on">${ICON_STAR}<span class="vh">Favorit</span></span>`:""}</span>${fold(x.sender)!==name?`<small>${esc(x.sender)}</small>`:""}</span><span class="dt">${tag(t)}</span></button>`;
+  const years=[];for(const i of items){const k=i.t.slice(0,4);if(years.at(-1)?.k!==k)years.push({k,l:[]});years.at(-1).l.push(i)}
+  const seit=g.docs.map(yearOf).sort()[0];
+  $("#sheetHost").innerHTML=`<div class="scrim full still" id="scrim"><div class="sheet abs" role="dialog" aria-modal="true" aria-label="Briefe von ${esc(g.name)}">
+    <div class="abhead tuerkis"><button type="button" class="iconbtn" data-act="close" aria-label="Zurück">${icon("back")}</button><div class="ht"><h2>${esc(g.name)}</h2><div>${nBriefe(g.docs.length)} seit ${seit}</div></div></div>
+    <div class="list auf">${years.map(v=>`<h3 class="yh">${v.k}</h3>${v.l.map(line).join("")}`).join("")}</div></div></div>`;
+  histOpen();const box=$("#scrim .sheet");box.scrollTop=y;
+  $("#scrim").addEventListener("click",e=>{
+    if(e.target.closest("[data-act=close]"))return zur?zur():closeSheet();
+    const b=e.target.closest("[data-id]");if(!b)return;
+    const at=box.scrollTop,wieder=()=>openSender(id,zur,at);wieder.key=g.key;openView(b.dataset.id,wieder)});
 }
 function showAng(on){const a=$("#ang");if(a)a.hidden=!on}
 /* Seiten laden: sofort die gemerkte erste Seite (oder das Vorschaubild), dann das PDF aus Drive */

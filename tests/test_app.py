@@ -960,6 +960,32 @@ def test_neue_version(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close(); srv.shutdown(); shutil.rmtree(d, ignore_errors=True)
 
+def test_absender_schublade(p):
+    print("Absender-Schublade: Briefe und Notizen eines Absenders, Ämter der Stadt zusammen")
+    docs = [doc(1, sender="Vodafone", subject="Rechnung", letterDate="2026-03-01", notes=[{"d": "2026-04-02", "t": "Angerufen"}, {"d": "", "t": "Alt <b>"}], fav=True),
+            doc(2, sender="Vodafone (Unitymedia)", subject="Vertrag", letterDate="2024-05-05"), doc(3, sender="Einzeln AG"),
+            doc(4, sender="Stadtverwaltung Duisburg", letterDate="2025-01-01"), doc(5, sender="Stadt Duisburg, Amt für Baurecht", letterDate="2025-02-01"),
+            doc(6, sender="Standesamt", text="47119 Duisburg"), doc(7, sender="Standesamt", text="Köln"), doc(8, sender="Finanzamt Duisburg-Süd"), doc(9, sender="Stadtwerke Duisburg"), doc(10, sender="")]
+    dr = FakeDrive(FOLDERS); b, pg, errs = run(p, dr, docs); w = lambda: pg.wait_for_timeout(350)
+    g = lambda i: pg.evaluate("i=>{const g=senderDrawer(S.docs.find(d=>d.id===i));return [g.name,g.docs.map(d=>d.id).sort()]}", "d%d" % i)
+    check(g(4) == ["Stadt Duisburg", ["d4", "d5", "d6"]] and all(len(g(i)[1]) == 1 for i in (7, 8, 9)) and g(10)[1] == [], "Ämter der Stadt zusammen, Finanzamt, Stadtwerke und fremdes Standesamt nicht")
+    pg.evaluate("openView('d3')"); w(); pg.click("[data-act=ang]"); w()
+    check(pg.locator(".absb").count() == 0 and "Einzeln AG" in pg.inner_text(".kv"), "nur ein Brief: Absender ohne Schublade")
+    pg.evaluate("closeSheet()"); w(); pg.evaluate("openView('d1')"); w(); pg.click("[data-act=ang]"); w()
+    check("Alle 2 Briefe" in pg.inner_text(".absb"), "ab zwei Briefen antippbar"); pg.click(".absb"); w()
+    check(pg.inner_text(".abhead h2") == "Vodafone" and pg.locator(".abs .yh").all_inner_texts() == ["2026", "2024"] and pg.locator(".abz").count() == 2, "Schublade: Briefe nach Jahren")
+    check("Angerufen" in pg.inner_text(".abs .list > :nth-child(2)") and "Alt <b>" in pg.inner_text(".abs") and "Vodafone (Unitymedia)" in pg.inner_text(".abz >> nth=1"), "Notizen nach Datum dabei, genauer Name bleibt sichtbar")
+    pg.click(".abz >> nth=1"); w(); check(pg.inner_text(".bhead h2") == "Vertrag", "Antippen öffnet den Brief")
+    pg.go_back(); w(); check(pg.locator(".abz").count() == 2, "Zurück-Taste führt in die Schublade")
+    pg.click(".abz >> nth=1"); w(); pg.click("[data-act=ang]"); w(); pg.click(".absb"); w(); check(pg.locator(".abz").count() == 2, "Absender dort antippen: dieselbe Schublade")
+    pg.click(".abz >> nth=1"); w(); pg.click("#viewBar [data-act=edit]"); w(); pg.click("[data-act=cancel]"); w(); pg.click(".bhead [data-act=close]"); w()
+    check(pg.locator(".abz").count() == 2, "auch nach dem Bearbeiten zurück in die Schublade")
+    pg.go_back(); w(); check(pg.inner_text(".bhead h2") == "Rechnung", "zweites Zurück: erster Brief")
+    pg.go_back(); w(); w(); check(pg.locator("#scrim").count() == 0 and pg.evaluate("history.state") is None and pg.locator(".pcard").count() == 3, "drittes Zurück: Startseite, Verlauf sauber")
+    check([d["sender"] for d in pg.evaluate("dbAll('docs')") if d["id"] in ("d4", "d5")] == ["Stadtverwaltung Duisburg", "Stadt Duisburg, Amt für Baurecht"] and not [x for x in dr.calls if x.startswith("PATCH")and "D4" in x and "name" in x], "Absender an den Briefen unverändert")
+    check(not errs, "keine JavaScript-Fehler " + str(errs))
+    b.close()
+
 def test_querformat(p):
     print("Querformat")
     mf = json.load(open(os.path.join(ROOT, "manifest.webmanifest")))
@@ -978,7 +1004,7 @@ def test_querformat(p):
     check(not errs, "keine JavaScript-Fehler " + str(errs))
     b.close()
 
-TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_laempchen, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_name_und_logo, test_neue_version, test_querformat]
+TESTS = [test_startseite, test_offline, test_neu_anmelden, test_automatisch_anmelden, test_laempchen, test_brief_seiten, test_start_und_abgleich, test_eingang_und_speichern, test_doppelt, test_bekannte_datei_im_eingang, test_umsortieren, test_korrekturliste, test_auswertung_streng, test_angaben_in_drive, test_drive_ist_wahrheit, test_einstellungen, test_vorschau_und_karten, test_abgleich_ueber_aenderungen, test_index_nur_sicherung, test_pruefsumme, test_bedienung, test_expressive, test_google_texterkennung, test_alle_neu_lesen, test_drive_oeffnen, test_text_unsichtbar, test_vorgang, test_teilen, test_notizen, test_name_und_logo, test_neue_version, test_absender_schublade, test_querformat]
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--einzeln":  # Unterprozess: genau ein Test

@@ -375,3 +375,22 @@ h2,h3,.dy,.grp .gn{font-family:var(--f-kopf)!important;font-weight:600!important
 .bhead h2{font-size:16px}
 .sec h3{font-size:15px}
 @media (prefers-reduced-motion:no-preference){.list.auf{animation:auf .4s var(--spring)}@keyframes auf{from{transform:translateY(-26px);opacity:0}to{transform:none;opacity:1}}}
+
+/* Absender-Schublade (v69) */
+.absb{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin-top:12px;padding:10px 14px;border:0;border-radius:14px;background:#d9f3ec;color:#04342c;font:inherit;text-align:left}
+.absb:active{background:#bfe9de}
+.absb svg{width:24px;height:24px;flex:none}.absb .chev{width:20px;height:20px}
+.absb span{flex:1;min-width:0}.absb b{display:block;font-weight:600;font-size:16px;overflow-wrap:anywhere}.absb small{font-size:13.5px}
+.scrim.full>.sheet.abs{padding-top:0}
+.abhead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;margin:0 -18px;padding:calc(10px + env(safe-area-inset-top,0px)) 18px 14px 8px;border-radius:0 0 22px 22px;background:var(--fach);color:var(--schrift);font-size:14px}
+.abhead h2{margin:0;font-size:21px;line-height:1.25;overflow-wrap:anywhere}
+.abhead .iconbtn{color:inherit}.abhead .iconbtn:active{background:rgba(255,255,255,.25)}
+.abz{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:9px 0;border:0;border-bottom:1px solid var(--outline-variant);background:none;color:inherit;font:inherit;text-align:left}
+.abz:active{background:var(--surface-low)}
+.abt{flex:1;min-width:0}.abz .sbj{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600}
+.abz .sbj>span:first-child,.abz small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.abz .fav{flex:none;display:flex}.abz .star{width:16px;height:16px}
+.abz small{display:block;font-size:13.5px;color:var(--on-surface-variant)}
+.abz .dt{flex:none;font-size:14px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums}
+.abn{display:flex;gap:10px;width:100%;margin:8px 0;padding:11px 14px;border:0;border-radius:14px;background:var(--primary-container);color:var(--on-primary-container);font:inherit;font-size:15px;text-align:left}
+.abn svg{width:20px;height:20px;flex:none;margin-top:1px}.abn span{min-width:0;overflow-wrap:anywhere}.abn small{display:block;font-size:13px}

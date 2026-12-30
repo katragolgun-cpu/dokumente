@@ -43,6 +43,7 @@ Installierbare Web-App (PWA) für Android. Eingehende Briefe mit dem Drive-Scann
 - Fenster: `sheet(titel,html,knöpfe,{sub,left,full})`. Zurück-Taste: `histOpen()`/`histSync()` in `bausteine.js`; schließt erst Angaben, dann Brief; Formulare nur über das X. Vor jeder Weiterleitung auf eine andere Seite `HIST.leave=true` setzen, sonst bricht `histSync()` sie ab.
 - Startseite (v65): drei neueste Briefe, darunter je Jahr eine Schublade (`homeHtml`). Antippen: `openYear()`, eigene Seite mit Kopf `#yhead` in der Farbe der Schublade, Zustand `S.year`, Eintrag `{jahr}` im Verlauf. Langes Drücken wählt das ganze Jahr.
 - Brief (`openView`): ganzer Bildschirm, `loadPages()` zeigt sofort die gemerkte erste Seite (`files`, Schlüssel `seite_<id>`) oder das Vorschaubild, dann das PDF; Leiste `#viewBar`; Angaben, Schlagwörter, Notizen in `#ang`.
+- Absender-Schublade (v69): in den Angaben ist der Absender ab zwei Briefen antippbar (`.absb`), `openSender()` zeigt alle seine Briefe und Notizen nach Jahren. Zusammengelegt wird nur in der Anzeige über `senderGroups()`; Ämter der Stadt über `isStadt()`. `S.edit.zur` merkt sich, wohin „Zurück“ führt (Brief -> Schublade -> Brief).
 - Bedienung in der Liste: Antippen öffnet, langes Drücken startet die Auswahl, Wischen nach rechts setzt/entfernt Favorit (`toggleFav`, App-Feld `fav`), Snackbar mit „Rückgängig“ (`toast(msg,{label,fn})`).
 - Vor dem Commit Syntax prüfen:
   ```

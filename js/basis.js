@@ -1,7 +1,7 @@
 // Speicher, Zustand, Suche, Liste, Gruppierung, Filter
 "use strict";
 // Muss zu VERSION in sw.js passen (Test prüft das); wird unter Einstellungen angezeigt
-const APP_VERSION="v68";
+const APP_VERSION="v69";
 /* ================= Speicher (IndexedDB, nur auf diesem Gerät) ================= */
 const DB_NAME="dokumente",DB_VER=1;
 let _db;
@@ -94,9 +94,12 @@ try{localStorage.removeItem("grp")}catch{}
 // Absender grob vereinheitlichen: Groß-/Kleinschreibung, Satzzeichen, Rechtsformen ignorieren
 const LEGAL=new Set(["gmbh","mbh","ag","kg","kgaa","ohg","gbr","ug","se","ev","eg","co","und","haftungsbeschraenkt","vvag","ltd","inc"]);
 function senderTokens(n){return fold(n).replace(/e\.\s*v\./g," ev ").replace(/&/g," und ").split(/[^a-z0-9]+/).filter(t=>t&&!LEGAL.has(t))}
+// Ämter der Stadt gehören zusammen (v69, Entscheidung Olgun): „Stadt Duisburg, Amt …“, „Stadtverwaltung Duisburg“; ein bloßes „Standesamt“ nur, wenn Duisburg im Namen oder Brieftext steht
+const STADT="Stadt Duisburg",STADT_KEY="stadt duisburg",AMT=/^(gesundheits|standes|buerger|ordnungs|jugend|sozial|bau|steuer|wohnungs|strassenverkehrs)amt\b/;
+function isStadt(d){const n=fold(d.sender||"").trim();return /^stadt(verwaltung)? duisburg\b/.test(n)||AMT.test(n)&&(n.includes("duisburg")||fold(d.text||"").includes("duisburg"))}
 function senderGroups(rows){
   const keyOf=new Map(),toks=new Map();
-  for(const d of rows){const t=senderTokens(d.sender||"");const k=t.join(" ");keyOf.set(d.id,k);if(k)toks.set(k,t)}
+  for(const d of rows){const t=isStadt(d)?STADT_KEY.split(" "):senderTokens(d.sender||"");const k=t.join(" ");keyOf.set(d.id,k);if(k)toks.set(k,t)}
   // kürzere Schreibweise, die am Wortanfang übereinstimmt, übernimmt die längere (HUK-COBURG ⊂ HUK Coburg Versicherung)
   const keys=[...toks.keys()].sort((a,b)=>toks.get(a).length-toks.get(b).length||a.length-b.length),root=new Map();
   for(const k of keys){const t=toks.get(k);let r=k;
@@ -104,7 +107,7 @@ function senderGroups(rows){
     root.set(k,r)}
   const names=new Map();
   for(const d of rows){const k=keyOf.get(d.id);if(!k)continue;const r=root.get(k);const m=names.get(r)||new Map();const n=(d.sender||"").trim();m.set(n,(m.get(n)||0)+1);names.set(r,m)}
-  const label=r=>[...names.get(r)].sort((a,b)=>b[1]-a[1]||a[0].length-b[0].length||(a[0]===a[0].toLowerCase())-(b[0]===b[0].toLowerCase()))[0][0];
+  const label=r=>r===STADT_KEY?STADT:[...names.get(r)].sort((a,b)=>b[1]-a[1]||a[0].length-b[0].length||(a[0]===a[0].toLowerCase())-(b[0]===b[0].toLowerCase()))[0][0];
   return d=>{const k=keyOf.get(d.id);if(!k)return {key:"",name:"Unbekannter Absender"};const r=root.get(k);return {key:r,name:label(r)}};
 }
 function groupRows(rows){
@@ -125,6 +128,8 @@ const MONTHS=["Januar","Februar","März","April","Mai","Juni","Juli","August","S
 const N_NEW=3; // Zahl der neuesten Briefe als Seiten auf der Startseite
 function grpSub(docs){return `${docs.length} Brief${docs.length===1?"":"e"}`}
 const segHtml=docs=>`<div class="cseg">${docs.map(cardHtml).join("")}</div>`;
+// Farbe der Statusleiste: Startseite, Jahr oder offene Absender-Schublade
+function setThema(){document.querySelector("meta[name=theme-color]").content=S.edit?.mode==="absender"?"#19b89a":S.thema||"#fff3ee"}
 const yearOf=d=>docDate(d).slice(0,4);
 // Nach Datum: Überschrift je Jahr, das laufende Jahr braucht keine
 function byYear(rows){
@@ -222,7 +227,7 @@ function render(){
   // Liste
   let rows=all.filter(d=>(S.q?true:stF(d))&&(S.cat==="alle"||d.category===S.cat)&&matchQ(d,S.q));
   let yc="";if(inYear){const ys=[...new Set(rows.map(yearOf))].sort().reverse();yc=DRAWER[ys.indexOf(S.year)%3];rows=rows.filter(d=>yearOf(d)===S.year);yearHead(rows,yc)}
-  document.querySelector("meta[name=theme-color]").content={tuerkis:"#19b89a",gelb:"#ffc531",violett:"#5b3df5"}[find?"":yc]||"#fff3ee";
+  S.thema={tuerkis:"#19b89a",gelb:"#ffc531",violett:"#5b3df5"}[find?"":yc]||"#fff3ee";setThema();
   rows.sort((a,b)=>docDate(b).localeCompare(docDate(a))||(b.createdAt||"").localeCompare(a.createdAt||""));
   S.shown=rows.map(d=>d.id);
   if(S.sel){const ids=new Set(all.map(d=>d.id));for(const id of [...S.sel])if(!ids.has(id))S.sel.delete(id)}
@@ -324,7 +329,7 @@ $("#list").addEventListener("pointermove",e=>{
 $("#list").addEventListener("click",e=>{if(SW.block){e.stopPropagation();e.preventDefault();SW.block=false}},true);
 $("#btnAdd").addEventListener("click",()=>openInbox());
 // Menü an einem Brief (drei Punkte)
-const MI={open:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+const MI={fach:`<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 9h16M4 15h16M10.5 6h3M10.5 12h3M10.5 18h3"/>`,note:`<path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6M8.5 8.5h7M8.5 12h3"/>`,open:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
   edit:'<path d="M4 20l1-4L16 5l3 3L8 19z"/>',sel:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3 5-6"/>',del:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/>',back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
   fav:'<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI[k]}</svg>`;

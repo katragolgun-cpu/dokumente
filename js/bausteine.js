@@ -1,7 +1,7 @@
 // Bausteine, Qualität der Texterkennung, Großansicht
 "use strict";
 /* ================= Bausteine ================= */
-function closeSheet(){if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));S.edit=null;$("#sheetHost").innerHTML="";setTimeout(histSync,60)}
+function closeSheet(){if(S.edit?.urls)S.edit.urls.forEach(u=>URL.revokeObjectURL(u));S.edit=null;$("#sheetHost").innerHTML="";setThema();setTimeout(histSync,60)}
 /* Zurück-Taste des Handys schließt das offene Fenster: beim Öffnen kommt ein Eintrag {fenster} in den Verlauf, histSync räumt ihn nach dem Schließen weg */
 // leave: Weiterleitung zu Google läuft; ein history.back() würde sie abbrechen (Fehler in v57/v58)
 const HIST={own:false,leave:false};
@@ -15,6 +15,7 @@ window.addEventListener("popstate",()=>{
   if(!winOpen())return histSync();
   if($("#ang")&&!$("#ang").hidden){showAng(false);return histOpen()} // erst die Angaben zu, dann der Brief
   if(S.edit?.mode==="edit"||S.edit?.mode==="new"){histOpen();return toast("Zum Schließen oben auf das X tippen")} // Eingaben nicht verlieren
+  if(S.edit?.zur){histOpen();return S.edit.zur()} // Brief aus der Absender-Schublade: zurück dorthin (v69)
   closeSheet()});
 // opt: sub = zweite Zeile im Kopf, left = Element links im Kopf, full = ganzer Bildschirm
 function sheet(title,body,headBtns,opt={}){
